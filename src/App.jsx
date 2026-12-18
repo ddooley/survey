@@ -1,36 +1,36 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildModel, listSurveys, list, isQuestion } from './model.js';
+import { buildModel, listForms, list, isQuestion } from './model.js';
 import {
   emptyResponses, evaluate, messagesFor, toggleChoice, setValue, setChoiceText,
   exportResponses, importResponses, unanswered,
 } from './engine.js';
 import { Html, plain, firstLine } from './html.jsx';
 import { Icon } from './icons.jsx';
-import defaultSurvey from '../surveys/bail_options.json';
+import defaultForm from '../forms/bail_options.json';
 
 const SHORT_CHOICE = 32;
 const MESSAGE_LABEL = { advice: 'Advice', alert: 'Alert', info: 'Information', document: 'Document' };
 
-export default function App({ initialData = defaultSurvey }) {
+export default function App({ initialData = defaultForm }) {
   const [data, setData] = useState(initialData);
-  const [surveyId, setSurveyId] = useState(() => listSurveys(initialData)[0]?.survey_id);
+  const [formId, setFormId] = useState(() => listForms(initialData)[0]?.form_id);
   const [loadError, setLoadError] = useState(null);
 
   const model = useMemo(() => {
     try {
-      return buildModel(data, surveyId);
+      return buildModel(data, formId);
     } catch (e) {
       return { error: e.message };
     }
-  }, [data, surveyId]);
+  }, [data, formId]);
 
-  const openSurveyFile = async (file) => {
+  const openFormFile = async (file) => {
     try {
       const json = JSON.parse(await file.text());
-      const surveys = listSurveys(json);
-      if (!surveys.length) throw new Error('This file has no Survey rows. Save the survey from DataHarmonizer\'s Survey template as JSON.');
+      const forms = listForms(json);
+      if (!forms.length) throw new Error('This file has no Form rows. Save the form from DataHarmonizer\'s Form template as JSON.');
       setData(json);
-      setSurveyId(surveys[0].survey_id);
+      setFormId(forms[0].form_id);
       setLoadError(null);
     } catch (e) {
       setLoadError(`Could not open ${file.name}: ${e.message}`);
@@ -40,27 +40,27 @@ export default function App({ initialData = defaultSurvey }) {
   if (model.error) {
     return (
       <div className="app-error">
-        <h1>Survey</h1>
+        <h1>Form</h1>
         <p>{model.error}</p>
-        <FileButton label="Open a survey file" accept=".json,application/json" onFile={openSurveyFile} />
+        <FileButton label="Open a form file" accept=".json,application/json" onFile={openFormFile} />
       </div>
     );
   }
   return (
-    <SurveyApp
-      key={`${surveyId}:${model.survey.version ?? ''}:${model.items.size}`}
+    <FormApp
+      key={`${formId}:${model.form.version ?? ''}:${model.items.size}`}
       model={model}
-      surveys={listSurveys(data)}
-      surveyId={surveyId}
-      onSurveyId={setSurveyId}
-      onOpenSurvey={openSurveyFile}
+      forms={listForms(data)}
+      formId={formId}
+      onFormId={setFormId}
+      onOpenForm={openFormFile}
       loadError={loadError}
     />
   );
 }
 
-function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadError }) {
-  const { survey } = model;
+function FormApp({ model, forms, formId, onFormId, onOpenForm, loadError }) {
+  const { form } = model;
   const [responses, setResponses] = useState(() => emptyResponses(model));
   const [notes, setNotes] = useState([]); // messages shown in the side panel
   const [docId, setDocId] = useState(null);
@@ -145,12 +145,12 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
 
   const saveAnswers = () => {
     const record = exportResponses(model, state, responses);
-    download(`${survey.survey_id}-answers.json`, JSON.stringify(record, null, 2));
+    download(`${form.form_id}-answers.json`, JSON.stringify(record, null, 2));
   };
   const openAnswers = async (file) => {
     try {
       const record = JSON.parse(await file.text());
-      if (record.survey_id && record.survey_id !== survey.survey_id) throw new Error(`these answers are for survey "${record.survey_id}"`);
+      if (record.form_id && record.form_id !== form.form_id) throw new Error(`these answers are for form "${record.form_id}"`);
       setResponses(importResponses(record));
       setNotes([]);
       setNotice(null);
@@ -197,8 +197,8 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
       <header className="topbar">
         <button className="icon-btn nav-toggle" aria-label="Menu" onClick={() => setNavOpen(!navOpen)}><Icon name="menu" /></button>
         <div className="title">
-          <span className="survey-title">{survey.title || survey.survey_id}</span>
-          {survey.version && <span className="version">v{survey.version}</span>}
+          <span className="form-title">{form.title || form.form_id}</span>
+          {form.version && <span className="version">v{form.version}</span>}
         </div>
         {model.statusChoices.length > 0 && (
           <div className="status-chips" role="status" aria-label="Status">
@@ -212,11 +212,11 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
       </header>
 
       <aside className="sidenav">
-        {surveys.length > 1 && (
-          <label className="survey-select">
-            <span>Survey</span>
-            <select value={surveyId} onChange={(e) => onSurveyId(e.target.value)}>
-              {surveys.map((s) => <option key={s.survey_id} value={s.survey_id}>{s.title}</option>)}
+        {forms.length > 1 && (
+          <label className="form-select">
+            <span>Form</span>
+            <select value={formId} onChange={(e) => onFormId(e.target.value)}>
+              {forms.map((s) => <option key={s.form_id} value={s.form_id}>{s.title}</option>)}
             </select>
           </label>
         )}
@@ -244,11 +244,11 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
             <span>Move to the next question</span>
           </label>
         </div>
-        <div className="nav-heading">Survey file</div>
+        <div className="nav-heading">Form file</div>
         <div className="nav-tools">
-          <FileButton className="btn text" label={<><Icon name="open" /> Open a survey</>} accept=".json,application/json" onFile={onOpenSurvey} />
+          <FileButton className="btn text" label={<><Icon name="open" /> Open a form</>} accept=".json,application/json" onFile={onOpenForm} />
           {problems.length > 0 && (
-            <button className="btn text warn" onClick={() => setShowProblems(true)}><Icon name="alert" /> {problems.length} survey file {problems.length === 1 ? 'problem' : 'problems'}</button>
+            <button className="btn text warn" onClick={() => setShowProblems(true)}><Icon name="alert" /> {problems.length} form file {problems.length === 1 ? 'problem' : 'problems'}</button>
           )}
         </div>
       </aside>
@@ -265,7 +265,7 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
       <DocumentDialog model={model} id={docId} onClose={() => setDocId(null)} />
       {showProblems && <ProblemsDialog problems={problems} onClose={() => setShowProblems(false)} />}
       {confirmReset && (
-        <ConfirmDialog title="Start over?" text="This clears every answer in the survey." okLabel="Clear answers"
+        <ConfirmDialog title="Start over?" text="This clears every answer in the form." okLabel="Clear answers"
           onOk={doReset} onCancel={() => setConfirmReset(false)} />
       )}
     </div>
@@ -452,7 +452,7 @@ function ChoiceView({ c, ctx, multiple, chip, disabled }) {
         <input className="field inline" aria-label={`Details for ${plain(c.description)}`} value={responses.choiceText?.[c.choice_id] ?? ''}
           onChange={(e) => ctx.onChoiceText(c.choice_id, e.target.value)} disabled={disabled} />
       )}
-      {byRule && <span className="rule-note" title="Selected by the survey's rules">auto</span>}
+      {byRule && <span className="rule-note" title="Selected by the form's rules">auto</span>}
     </div>
   );
 }
@@ -513,7 +513,7 @@ function DocumentDialog({ model, id, onClose }) {
             <button className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
           </div>
           <div className="dialog-body"><Html text={m.description} /></div>
-          <div className="dialog-foot"><button className="btn primary" onClick={onClose}><Icon name="back" /> Return to the survey</button></div>
+          <div className="dialog-foot"><button className="btn primary" onClick={onClose}><Icon name="back" /> Return to the form</button></div>
         </>
       )}
     </dialog>
@@ -526,11 +526,11 @@ function ProblemsDialog({ problems, onClose }) {
   return (
     <dialog ref={ref} className="doc-dialog" onClose={onClose} onCancel={onClose}>
       <div className="dialog-head">
-        <h2>Survey file problems</h2>
+        <h2>Form file problems</h2>
         <button className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
       </div>
       <div className="dialog-body">
-        <p className="muted">These come from the survey file. Fix them in DataHarmonizer and open the file again. The survey still runs; references that do not resolve are skipped.</p>
+        <p className="muted">These come from the form file. Fix them in DataHarmonizer and open the file again. The form still runs; references that do not resolve are skipped.</p>
         <ul className="problems">
           {problems.map((p, i) => <li key={i} className={p.level}>{p.text}</li>)}
         </ul>

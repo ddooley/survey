@@ -3,16 +3,16 @@
 export const QUESTION_TYPES = new Set(['single', 'multiple', 'text', 'textarea', 'number', 'date']);
 export const isQuestion = (row) => QUESTION_TYPES.has(row?.element_type);
 
-// Builds an indexed survey model from DataHarmonizer's Survey template JSON.
+// Builds an indexed form model from DataHarmonizer's Form template JSON.
 //
 // DataHarmonizer saves a 1-many template as
-//   { schema, version, in_language, container: { Surveys: [...], Sections: [...], ... } }
-// Each tab is a list of row objects. This module picks one survey's rows out of
+//   { schema, version, in_language, container: { Forms: [...], Sections: [...], ... } }
+// Each tab is a list of row objects. This module picks one form's rows out of
 // every tab, sorts them, links them together and reports any reference that
 // does not resolve, so authors can fix them in DataHarmonizer.
 
 export const TABS = [
-  'Surveys', 'Sections', 'Elements', 'Choices', 'Messages',
+  'Forms', 'Sections', 'Elements', 'Choices', 'Messages',
   'Rules', 'RuleConditions', 'RuleActions',
 ];
 
@@ -53,21 +53,21 @@ function byOrder(rows) {
     .map(([r]) => r);
 }
 
-/** The surveys a DataHarmonizer file holds, as [{survey_id, title}]. */
-export function listSurveys(data) {
+/** The forms a DataHarmonizer file holds, as [{form_id, title}]. */
+export function listForms(data) {
   const c = data?.container ?? data ?? {};
-  return (c.Surveys ?? []).map((s) => ({ survey_id: s.survey_id, title: s.title || s.survey_id }));
+  return (c.Forms ?? []).map((s) => ({ form_id: s.form_id, title: s.title || s.form_id }));
 }
 
-export function buildModel(data, surveyId) {
+export function buildModel(data, formId) {
   const c = data?.container ?? data ?? {};
   const problems = [];
-  const surveys = c.Surveys ?? [];
-  if (!surveys.length) throw new Error('This file has no Survey rows. Is it a DataHarmonizer Survey template file?');
-  const survey = surveyId ? surveys.find((s) => s.survey_id === surveyId) : surveys[0];
-  if (!survey) throw new Error(`Survey "${surveyId}" is not in this file.`);
-  const sid = survey.survey_id;
-  const mine = (tab) => byOrder((c[tab] ?? []).filter((r) => !r.survey_id || r.survey_id === sid).map(normalize));
+  const forms = c.Forms ?? [];
+  if (!forms.length) throw new Error('This file has no Form rows. Is it a DataHarmonizer Form template file?');
+  const form = formId ? forms.find((s) => s.form_id === formId) : forms[0];
+  if (!form) throw new Error(`Form "${formId}" is not in this file.`);
+  const sid = form.form_id;
+  const mine = (tab) => byOrder((c[tab] ?? []).filter((r) => !r.form_id || r.form_id === sid).map(normalize));
 
   const items = new Map(); // id -> { kind, row }
   const claim = (id, kind, row) => {
@@ -76,7 +76,7 @@ export function buildModel(data, surveyId) {
       return false;
     }
     if (items.has(id)) {
-      problems.push({ level: 'error', text: `ID "${id}" is used by a ${items.get(id).kind} and a ${kind}. IDs must be unique within a survey.` });
+      problems.push({ level: 'error', text: `ID "${id}" is used by a ${items.get(id).kind} and a ${kind}. IDs must be unique within a form.` });
       return false;
     }
     items.set(id, { kind, row });
@@ -92,7 +92,7 @@ export function buildModel(data, surveyId) {
   const kindOf = (id) => items.get(id)?.kind;
   const ref = (owner, id, kinds) => {
     const k = kindOf(id);
-    if (!k) problems.push({ level: 'warning', text: `${owner} refers to "${id}", which is not in the survey.` });
+    if (!k) problems.push({ level: 'warning', text: `${owner} refers to "${id}", which is not in the form.` });
     else if (kinds && !kinds.includes(k)) problems.push({ level: 'warning', text: `${owner} refers to ${k} "${id}", but expects a ${kinds.join(' or ')}.` });
     return !!k;
   };
@@ -138,13 +138,13 @@ export function buildModel(data, surveyId) {
   const ruleIndex = new Map(rules.map((r) => [r.rule_id, { ...r, conditions: [], actions: [], triggers: list(r.trigger_ids), match: r.match || 'all' }]));
   for (const cnd of mine('RuleConditions')) {
     const r = ruleIndex.get(cnd.rule_id);
-    if (!r) { problems.push({ level: 'warning', text: `A rule condition names rule "${cnd.rule_id}", which is not in the survey.` }); continue; }
+    if (!r) { problems.push({ level: 'warning', text: `A rule condition names rule "${cnd.rule_id}", which is not in the form.` }); continue; }
     ref(`Rule "${cnd.rule_id}" condition`, cnd.subject_id, ['choice', 'element', 'rule', 'section']);
     r.conditions.push({ subject: cnd.subject_id, operator: cnd.operator || 'is_true', value: cnd.value ?? '' });
   }
   for (const act of mine('RuleActions')) {
     const r = ruleIndex.get(act.rule_id);
-    if (!r) { problems.push({ level: 'warning', text: `A rule action names rule "${act.rule_id}", which is not in the survey.` }); continue; }
+    if (!r) { problems.push({ level: 'warning', text: `A rule action names rule "${act.rule_id}", which is not in the form.` }); continue; }
     const action = act.action;
     if (!STATE_ACTIONS.has(action) && !MESSAGE_ACTIONS.has(action)) {
       problems.push({ level: 'warning', text: `Rule "${act.rule_id}" has an unknown action "${action}".` });
@@ -158,10 +158,10 @@ export function buildModel(data, surveyId) {
   }
   for (const r of ruleIndex.values()) for (const t of r.triggers) ref(`Rule "${r.rule_id}" trigger`, t);
 
-  for (const id of list(survey.status_choice_ids)) ref('Survey status choices', id, ['choice']);
+  for (const id of list(form.status_choice_ids)) ref('Form status choices', id, ['choice']);
 
   return {
-    survey,
+    form,
     items,
     kindOf,
     row: (id) => items.get(id)?.row,
@@ -176,7 +176,7 @@ export function buildModel(data, surveyId) {
     choices,
     messages,
     rules: [...ruleIndex.values()],
-    statusChoices: list(survey.status_choice_ids).filter((id) => kindOf(id) === 'choice'),
+    statusChoices: list(form.status_choice_ids).filter((id) => kindOf(id) === 'choice'),
     problems,
   };
 }

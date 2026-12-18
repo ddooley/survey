@@ -1,54 +1,54 @@
 import { describe, it, expect } from 'vitest';
 import { buildModel } from '../src/model.js';
 import { emptyResponses, evaluate, messagesFor, toggleChoice, setValue, unanswered } from '../src/engine.js';
-import bail from '../surveys/bail_options.json';
+import bail from '../forms/bail_options.json';
 
 const S = 'demo';
 const tiny = {
   container: {
-    Surveys: [{ survey_id: S, title: 'Demo', status_choice_ids: ['flag_risk'] }],
+    Forms: [{ form_id: S, title: 'Demo', status_choice_ids: ['flag_risk'] }],
     Sections: [
-      { survey_id: S, section_id: 's1', order: 1, title: 'One', section_type: 'questionnaire' },
-      { survey_id: S, section_id: 'rep', order: 2, title: 'Report', section_type: 'report' },
+      { form_id: S, section_id: 's1', order: 1, title: 'One', section_type: 'questionnaire' },
+      { form_id: S, section_id: 'rep', order: 2, title: 'Report', section_type: 'report' },
     ],
     Elements: [
-      { survey_id: S, element_id: 'q_smoke', section_id: 's1', order: 1, description: 'Do you smoke?', element_type: 'single' },
-      { survey_id: S, element_id: 'q_per_day', section_id: 's1', parent_choice_id: 'smoke_yes', order: 1, description: 'How many a day?', element_type: 'number', required: true },
-      { survey_id: S, element_id: 'q_symptoms', section_id: 's1', order: 2, description: 'Symptoms', element_type: 'multiple' },
-      { survey_id: S, element_id: 'q_flags', section_id: 'rep', order: 1, description: 'Flags', element_type: 'multiple', initially: 'hidden' },
-      { survey_id: S, element_id: 'stmt_heavy', section_id: 'rep', order: 2, description: 'Heavy smoker.', element_type: 'text_block', initially: 'hidden' },
+      { form_id: S, element_id: 'q_smoke', section_id: 's1', order: 1, description: 'Do you smoke?', element_type: 'single' },
+      { form_id: S, element_id: 'q_per_day', section_id: 's1', parent_choice_id: 'smoke_yes', order: 1, description: 'How many a day?', element_type: 'number', required: true },
+      { form_id: S, element_id: 'q_symptoms', section_id: 's1', order: 2, description: 'Symptoms', element_type: 'multiple' },
+      { form_id: S, element_id: 'q_flags', section_id: 'rep', order: 1, description: 'Flags', element_type: 'multiple', initially: 'hidden' },
+      { form_id: S, element_id: 'stmt_heavy', section_id: 'rep', order: 2, description: 'Heavy smoker.', element_type: 'text_block', initially: 'hidden' },
     ],
     Choices: [
-      { survey_id: S, choice_id: 'smoke_yes', element_id: 'q_smoke', order: 1, description: 'Yes' },
-      { survey_id: S, choice_id: 'smoke_no', element_id: 'q_smoke', order: 2, description: 'No' },
-      { survey_id: S, choice_id: 'cough', element_id: 'q_symptoms', order: 1, description: 'Cough' },
-      { survey_id: S, choice_id: 'fever', element_id: 'q_symptoms', order: 2, description: 'Fever' },
-      { survey_id: S, choice_id: 'none', element_id: 'q_symptoms', order: 3, description: 'None', choice_type: 'exclusive' },
-      { survey_id: S, choice_id: 'done', element_id: 'q_symptoms', order: 4, description: 'Done', choice_type: 'button', value: 'Done' },
-      { survey_id: S, choice_id: 'flag_risk', element_id: 'q_flags', order: 1, description: 'At risk' },
+      { form_id: S, choice_id: 'smoke_yes', element_id: 'q_smoke', order: 1, description: 'Yes' },
+      { form_id: S, choice_id: 'smoke_no', element_id: 'q_smoke', order: 2, description: 'No' },
+      { form_id: S, choice_id: 'cough', element_id: 'q_symptoms', order: 1, description: 'Cough' },
+      { form_id: S, choice_id: 'fever', element_id: 'q_symptoms', order: 2, description: 'Fever' },
+      { form_id: S, choice_id: 'none', element_id: 'q_symptoms', order: 3, description: 'None', choice_type: 'exclusive' },
+      { form_id: S, choice_id: 'done', element_id: 'q_symptoms', order: 4, description: 'Done', choice_type: 'button', value: 'Done' },
+      { form_id: S, choice_id: 'flag_risk', element_id: 'q_flags', order: 1, description: 'At risk' },
     ],
     Messages: [
-      { survey_id: S, message_id: 'm_heavy', message_type: 'help', description: 'Consider a referral.' },
-      { survey_id: S, message_id: 'm_both', message_type: 'help', description: 'Cough and fever.' },
+      { form_id: S, message_id: 'm_heavy', message_type: 'help', description: 'Consider a referral.' },
+      { form_id: S, message_id: 'm_both', message_type: 'help', description: 'Cough and fever.' },
     ],
     Rules: [
-      { survey_id: S, rule_id: 'r_heavy', order: 1 },
-      { survey_id: S, rule_id: 'r_risk', order: 2, match: 'any' },
-      { survey_id: S, rule_id: 'r_done', order: 3, trigger_ids: ['done'] },
+      { form_id: S, rule_id: 'r_heavy', order: 1 },
+      { form_id: S, rule_id: 'r_risk', order: 2, match: 'any' },
+      { form_id: S, rule_id: 'r_done', order: 3, trigger_ids: ['done'] },
     ],
     RuleConditions: [
-      { survey_id: S, rule_id: 'r_heavy', order: 1, subject_id: 'smoke_yes' },
-      { survey_id: S, rule_id: 'r_heavy', order: 2, subject_id: 'q_per_day', operator: 'at_least', value: '20' },
-      { survey_id: S, rule_id: 'r_risk', order: 1, subject_id: 'r_heavy' },
-      { survey_id: S, rule_id: 'r_risk', order: 2, subject_id: 'q_symptoms', operator: 'count_at_least', value: '2' },
-      { survey_id: S, rule_id: 'r_done', order: 1, subject_id: 'cough' },
-      { survey_id: S, rule_id: 'r_done', order: 2, subject_id: 'fever' },
+      { form_id: S, rule_id: 'r_heavy', order: 1, subject_id: 'smoke_yes' },
+      { form_id: S, rule_id: 'r_heavy', order: 2, subject_id: 'q_per_day', operator: 'at_least', value: '20' },
+      { form_id: S, rule_id: 'r_risk', order: 1, subject_id: 'r_heavy' },
+      { form_id: S, rule_id: 'r_risk', order: 2, subject_id: 'q_symptoms', operator: 'count_at_least', value: '2' },
+      { form_id: S, rule_id: 'r_done', order: 1, subject_id: 'cough' },
+      { form_id: S, rule_id: 'r_done', order: 2, subject_id: 'fever' },
     ],
     RuleActions: [
-      { survey_id: S, rule_id: 'r_heavy', order: 1, action: 'show', target_ids: ['stmt_heavy'] },
-      { survey_id: S, rule_id: 'r_heavy', order: 2, action: 'advice', target_ids: ['m_heavy'] },
-      { survey_id: S, rule_id: 'r_risk', order: 1, action: 'set', target_ids: ['flag_risk'] },
-      { survey_id: S, rule_id: 'r_done', order: 1, action: 'alert', target_ids: ['m_both'] },
+      { form_id: S, rule_id: 'r_heavy', order: 1, action: 'show', target_ids: ['stmt_heavy'] },
+      { form_id: S, rule_id: 'r_heavy', order: 2, action: 'advice', target_ids: ['m_heavy'] },
+      { form_id: S, rule_id: 'r_risk', order: 1, action: 'set', target_ids: ['flag_risk'] },
+      { form_id: S, rule_id: 'r_done', order: 1, action: 'alert', target_ids: ['m_both'] },
     ],
   },
 };
@@ -63,8 +63,8 @@ describe('model', () => {
   });
   it('reports duplicate and unknown ids', () => {
     const bad = structuredClone(tiny);
-    bad.container.Choices.push({ survey_id: S, choice_id: 'cough', element_id: 'q_symptoms', description: 'again' });
-    bad.container.RuleActions.push({ survey_id: S, rule_id: 'r_heavy', order: 3, action: 'show', target_ids: ['nope'] });
+    bad.container.Choices.push({ form_id: S, choice_id: 'cough', element_id: 'q_symptoms', description: 'again' });
+    bad.container.RuleActions.push({ form_id: S, rule_id: 'r_heavy', order: 3, action: 'show', target_ids: ['nope'] });
     const texts = buildModel(bad).problems.map((p) => p.text).join('\n');
     expect(texts).toMatch(/"cough" is used by a choice and a choice/);
     expect(texts).toMatch(/refers to "nope"/);
@@ -129,7 +129,7 @@ describe('engine', () => {
   });
 });
 
-describe('the converted Bail Options survey', () => {
+describe('the converted Bail Options form', () => {
   const m = buildModel(bail);
   const pick = (r, ...ids) => ids.reduce((acc, id) => toggleChoice(m, acc, id), r);
   it('has content, questionnaire, report, printable form and reference sections', () => {
@@ -142,7 +142,7 @@ describe('the converted Bail Options survey', () => {
     expect(refs.every((r) => r.element_type === 'reference' && r.name && r.see_also)).toBe(true);
   });
   it('loads, with only the legacy reference problems', () => {
-    expect(m.survey.survey_id).toBe('bail_options');
+    expect(m.form.form_id).toBe('bail_options');
     expect(m.problems.every((p) => p.level === 'warning')).toBe(true);
     expect(evaluate(m, emptyResponses(m)).looped).toBe(false);
   });

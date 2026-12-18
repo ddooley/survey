@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """
-Convert the legacy Bail Options survey (survey_document.xml, help_document.xml,
+Convert the legacy Bail Options form (survey_document.xml, help_document.xml,
 info_document.xml, content.html, instructions.html and the hand-written rules
-in index.js) into a DataHarmonizer "Survey" template JSON file.
+in index.js) into a DataHarmonizer "Form" template JSON file.
 
 The result has an Introduction and Instructions (content sections), the
 Bail Options Form with its four parts, the Submissions Document (report),
 the Judicial Interim Release Form (printable form) and References (content).
 Text becomes simple HTML for the template's html fields.
 
-The output is the JSON that DataHarmonizer saves for the Survey template
-(web/templates/survey in DH_rework), so it can be opened, edited and saved in
-DataHarmonizer, and read by the React survey engine in this repository.
+The output is the JSON that DataHarmonizer saves for the Form template
+(web/templates/form in DH_rework), so it can be opened, edited and saved in
+DataHarmonizer, and read by the React form engine in this repository.
 
 Usage:
-    python3 tools/xml_to_survey.py legacy/ surveys/bail_options.json
+    python3 tools/xml_to_form.py legacy/ forms/bail_options.json
 
 Problems found in the legacy files (duplicate IDs, references to IDs that do
 not exist, help types the engine never ran) are printed as warnings.
@@ -28,8 +28,8 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 
-SURVEY_ID = 'bail_options'
-SCHEMA_ID = 'https://example.com/Survey'
+FORM_ID = 'bail_options'
+SCHEMA_ID = 'https://example.com/Form'
 
 warnings = []
 
@@ -39,7 +39,7 @@ def warn(msg):
 
 
 # ---------------------------------------------------------------- text ----
-# Text becomes simple HTML (the Survey template's html type): p, br, strong,
+# Text becomes simple HTML (the Form template's html type): p, br, strong,
 # em, ul/ol/li, a, table. The engine shows only those tags.
 
 def esc(t):
@@ -241,15 +241,15 @@ class Converter:
                         text = text[m.end():].strip()
                 for a in re.finditer(r'<a href="(https?://[^"]+)">', text):
                     self.cited.setdefault(html.unescape(a.group(1)), title or mid)
-                self.messages.append(dict(survey_id=SURVEY_ID, message_id=self.claim(mid, 'message'),
+                self.messages.append(dict(form_id=FORM_ID, message_id=self.claim(mid, 'message'),
                                           message_type=mtype, title=title, description=text or '<p>(empty)</p>'))
 
-    # survey -----------------------------------------------------------
+    # form -----------------------------------------------------------
     def content_section(self, sid, order, title, description):
-        self.sections.append(dict(survey_id=SURVEY_ID, section_id=self.claim(sid, 'section'), order=order,
+        self.sections.append(dict(form_id=FORM_ID, section_id=self.claim(sid, 'section'), order=order,
                                   title=title, section_type='content', description=description))
 
-    def load_survey(self):
+    def load_form(self):
         order = 0
         for name, sid, title in (('content.html', 'introduction', 'Introduction'),
                                  ('instructions.html', 'instructions', 'Instructions')):
@@ -259,9 +259,11 @@ class Converter:
 
         root = read_xml(self.src / 'survey_document.xml')
         version = (root.findtext('version') or '').replace('Version', '').strip()
+        if version.startswith('.'):
+            version = '0' + version
         order += 1
         # The legacy menu grouped the four question sections as "Bail Options Forms".
-        self.sections.append(dict(survey_id=SURVEY_ID, section_id=self.claim('bail_form', 'section'), order=order,
+        self.sections.append(dict(form_id=FORM_ID, section_id=self.claim('bail_form', 'section'), order=order,
                                   title='Bail Options Form', section_type='questionnaire', parts_as_pages=True,
                                   description='<p>Answer the questions in each part. Your answers build the Submissions Document and the Judicial Interim Release Form.</p>'))
         part = 0
@@ -281,7 +283,7 @@ class Converter:
     def references(self, order):
         """A reference list: the legacy menu's supporting document and the web pages the help documents cite."""
         sid = self.claim('references', 'section')
-        self.sections.append(dict(survey_id=SURVEY_ID, section_id=sid, order=order, title='References',
+        self.sections.append(dict(form_id=FORM_ID, section_id=sid, order=order, title='References',
                                   section_type='content',
                                   description='<p>Supporting documents and the web pages that the help documents refer to. Some of these addresses date from the original site and may have moved.</p>'))
         refs = [('ref_charge_precedents', 'Charge Precedents',
@@ -299,14 +301,14 @@ class Converter:
             n += 1
             refs.append((f'ref_{n}', name, f'<p>Cited in the help document "{html.escape(cited_in, quote=False)}".</p>', url))
         for i, (rid, name, desc, url) in enumerate(refs, 1):
-            self.elements.append(dict(survey_id=SURVEY_ID, element_id=self.claim(rid, 'element'), section_id=sid,
+            self.elements.append(dict(form_id=FORM_ID, element_id=self.claim(rid, 'element'), section_id=sid,
                                       order=i, element_type='reference', name=name, description=desc, see_also=url))
 
     def section(self, el, order, parent):
         sid = self.claim(self.new_id('section_', el.get('id')), 'section')
         stype = 'printable_form' if sid == 'section_JIR' or parent == 'section_JIR' else 'report' if 'summary' in sid else 'questionnaire'
         title = tidy(inline_html(el.find('title'))) if el.find('title') is not None else ''
-        row = dict(survey_id=SURVEY_ID, section_id=sid, order=order, section_type=stype)
+        row = dict(form_id=FORM_ID, section_id=sid, order=order, section_type=stype)
         if title:
             row['title'] = html.unescape(title)
         if parent:
@@ -352,7 +354,7 @@ class Converter:
         eid = self.claim(self.new_id('text_', want), 'element')
         if text is None:
             text = blocks_html([c for c in el if c.tag in ('paragraph', 'table', 'orderedlist')])
-        row = dict(survey_id=SURVEY_ID, element_id=eid, section_id=sid, order=order,
+        row = dict(form_id=FORM_ID, element_id=eid, section_id=sid, order=order,
                    element_type='text_block', description=text or '<p></p>')
         if hidden:
             row['initially'] = 'hidden'
@@ -364,7 +366,7 @@ class Converter:
         answers = [a for a in el if a.tag == 'answer']
         text = blocks_html([c for c in el if c.tag in ('paragraph', 'table', 'orderedlist')])
         etype = 'text_block' if not answers else {'radio': 'single', 'checkbox': 'multiple'}.get(qtype, 'single')
-        row = dict(survey_id=SURVEY_ID, element_id=eid, section_id=sid, order=order,
+        row = dict(form_id=FORM_ID, element_id=eid, section_id=sid, order=order,
                    element_type=etype, description=text or '<p></p>')
         if parent_choice:
             row['parent_choice_id'] = parent_choice
@@ -400,7 +402,7 @@ class Converter:
         text = blocks_html(blocks)
         if text.count('<p>') == 1 and text.startswith('<p>') and text.endswith('</p>'):
             text = text[3:-4]   # a one-paragraph choice needs no <p>
-        row = dict(survey_id=SURVEY_ID, choice_id=cid, element_id=qid, order=order, description=text or ' ')
+        row = dict(form_id=FORM_ID, choice_id=cid, element_id=qid, order=order, description=text or ' ')
         if atype == 'button':
             row['choice_type'] = 'button'
             row['value'] = (el.findtext('value') or 'Done').strip()
@@ -445,7 +447,7 @@ class Converter:
     # rules ------------------------------------------------------------
     def add_rule(self, rid, conds, actions, match='all', triggers=None, description='', notes=''):
         rid = self.claim(self.new_id('r_', rid), 'rule')
-        row = dict(survey_id=SURVEY_ID, rule_id=rid, order=len(self.rules) + 1)
+        row = dict(form_id=FORM_ID, rule_id=rid, order=len(self.rules) + 1)
         if description:
             row['description'] = description
         if match != 'all':
@@ -457,13 +459,13 @@ class Converter:
         self.rules.append(row)
         for n, c in enumerate(conds, 1):
             subject, op = (c, 'is_true') if isinstance(c, str) else c
-            crow = dict(survey_id=SURVEY_ID, rule_id=rid, order=n, subject_id=subject)
+            crow = dict(form_id=FORM_ID, rule_id=rid, order=n, subject_id=subject)
             if op != 'is_true':
                 crow['operator'] = op
             self.conditions.append(crow)
         for n, a in enumerate(actions, 1):
             branch, action, targets = a if len(a) == 3 else ('then', *a)
-            arow = dict(survey_id=SURVEY_ID, rule_id=rid, order=n, action=action, target_ids=list(targets))
+            arow = dict(form_id=FORM_ID, rule_id=rid, order=n, action=action, target_ids=list(targets))
             if branch != 'then':
                 arow['branch'] = branch
             self.actions.append(arow)
@@ -575,23 +577,23 @@ class Converter:
 
     def run(self):
         self.load_messages()
-        version, order = self.load_survey()
+        version, order = self.load_form()
         self.references(order + 1)
         self.declarative_rules()
         self.coded_rules()
         self.check_refs()
-        survey = dict(survey_id=SURVEY_ID, title='Bail Options in British Columbia', version=version or '0.5',
+        form = dict(form_id=FORM_ID, title='Bail Options in British Columbia', version=version or '0.5',
                       description='<p>Guides officers through judicial interim release (bail) decisions in British Columbia and builds a Submissions Document and a Judicial Interim Release (JIR) form.</p>',
                       in_language='en',
                       status_choice_ids=['status_release', 'status_stop', 'status_yd', 'status_adjourn', 'status_do', 'status_ro'],
-                      author_notes='Converted from the legacy XML/XSLT version by tools/xml_to_survey.py.')
+                      author_notes='Converted from the legacy XML/XSLT version by tools/xml_to_form.py.')
         return {
             'schema': SCHEMA_ID,
-            'location': 'templates/survey',
-            'version': '0.2.0',
+            'location': 'templates/form',
+            'version': '0.3.0',
             'in_language': 'en',
             'container': {
-                'Surveys': [survey],
+                'Forms': [form],
                 'Sections': self.sections,
                 'Elements': self.elements,
                 'Choices': self.choices,

@@ -1,6 +1,6 @@
-// Renders the Survey template's html fields as React elements.
+// Renders the Form template's html fields as React elements.
 //
-// The survey file's HTML is parsed with DOMParser (which never runs scripts)
+// The form file's HTML is parsed with DOMParser (which never runs scripts)
 // and only a small set of tags is carried over, as React elements: no HTML
 // string from the file is ever put into the page. Anything else is dropped,
 // keeping its text. Text without any tags is read as plain text: blank lines

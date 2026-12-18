@@ -1,14 +1,14 @@
 {
-  "name": "survey-engine",
+  "name": "form-engine",
   "version": "0.1.0",
   "private": true,
-  "description": "Presents surveys written in DataHarmonizer's Survey template (LinkML) to respondents.",
+  "description": "Presents forms written in DataHarmonizer's Form template (LinkML) to respondents.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/inline.mjs",
     "test": "vitest run",
-    "convert-legacy": "python3 tools/xml_to_survey.py legacy surveys/bail_options.json"
+    "convert-legacy": "python3 tools/xml_to_form.py legacy forms/bail_options.json"
   },
   "license": "MIT",
   "dependencies": {

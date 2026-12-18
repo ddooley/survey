@@ -5,7 +5,7 @@ import { render, screen, fireEvent, within, cleanup } from '@testing-library/rea
 afterEach(cleanup);
 import App from '../src/App.jsx';
 
-describe('survey app', () => {
+describe('form app', () => {
   it('opens on the introduction and moves through the form parts', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'Introduction' })).toBeTruthy();

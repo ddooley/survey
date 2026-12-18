@@ -1,6 +1,6 @@
-// The survey rule engine.
+// The form rule engine.
 //
-// Everything a respondent sees follows from two things: the survey model and
+// Everything a respondent sees follows from two things: the form model and
 // the respondent's answers. evaluate() works out which items are shown and
 // enabled, which choices count as selected, and which rules hold. It is a
 // pure function, so React can call it on every change.
@@ -102,7 +102,7 @@ function ruleHolds(model, ctx, rule) {
 }
 
 /**
- * Work out the state of the survey for the given answers.
+ * Work out the state of the form for the given answers.
  * pressed: the ID of a button being pressed right now, if any.
  * Returns { shown(id), enabled(id), selected: Set, holds: Map, looped }.
  */
@@ -304,8 +304,8 @@ export function exportResponses(model, state, responses) {
   const choiceText = {};
   for (const [id, t] of Object.entries(responses.choiceText ?? {})) if (state.selected.has(id) && t) choiceText[id] = t;
   return {
-    survey_id: model.survey.survey_id,
-    survey_version: model.survey.version ?? '',
+    form_id: model.form.form_id,
+    form_version: model.form.version ?? '',
     saved: new Date().toISOString(),
     answers,
     choice_text: choiceText,
