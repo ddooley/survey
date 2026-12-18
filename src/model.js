@@ -1,3 +1,8 @@
+// Element types that are questions (take an answer); the others are a block
+// of text or a reference.
+export const QUESTION_TYPES = new Set(['single', 'multiple', 'text', 'textarea', 'number', 'date']);
+export const isQuestion = (row) => QUESTION_TYPES.has(row?.element_type);
+
 // Builds an indexed survey model from DataHarmonizer's Survey template JSON.
 //
 // DataHarmonizer saves a 1-many template as
@@ -7,7 +12,7 @@
 // does not resolve, so authors can fix them in DataHarmonizer.
 
 export const TABS = [
-  'Surveys', 'Sections', 'Questions', 'Choices', 'Messages',
+  'Surveys', 'Sections', 'Elements', 'Choices', 'Messages',
   'Rules', 'RuleConditions', 'RuleActions',
 ];
 
@@ -23,7 +28,7 @@ export function list(v) {
 
 // Menu fields. DataHarmonizer may save a menu value as its title, so codes
 // are compared case-insensitively with spaces read as underscores.
-const CODE_FIELDS = ['section_type', 'input_type', 'choice_type', 'initially', 'message_type', 'match', 'operator', 'branch', 'action'];
+const CODE_FIELDS = ['section_type', 'element_type', 'choice_type', 'initially', 'message_type', 'match', 'operator', 'branch', 'action'];
 export function code(v) {
   return v === undefined || v === null ? '' : String(v).trim().toLowerCase().replace(/[\s-]+/g, '_');
 }
@@ -79,7 +84,7 @@ export function buildModel(data, surveyId) {
   };
 
   const sections = mine('Sections').filter((r) => claim(r.section_id, 'section', r));
-  const questions = mine('Questions').filter((r) => claim(r.question_id, 'question', r));
+  const elements = mine('Elements').filter((r) => claim(r.element_id, 'element', r));
   const choices = mine('Choices').filter((r) => claim(r.choice_id, 'choice', r));
   const messages = mine('Messages').filter((r) => claim(r.message_id, 'message', r));
   const rules = mine('Rules').filter((r) => claim(r.rule_id, 'rule', r));
@@ -102,30 +107,30 @@ export function buildModel(data, surveyId) {
     } else topSections.push(s);
   }
 
-  // Questions -----------------------------------------------------------
-  const sectionQuestions = new Map();
-  const followUps = new Map(); // choice id -> questions
-  for (const q of questions) {
-    if (!ref(`Question "${q.question_id}"`, q.section_id, ['section'])) continue;
+  // Elements ------------------------------------------------------------
+  const sectionElements = new Map();
+  const followUps = new Map(); // choice id -> elements
+  for (const q of elements) {
+    if (!ref(`Element "${q.element_id}"`, q.section_id, ['section'])) continue;
     if (q.parent_choice_id) {
-      if (!ref(`Question "${q.question_id}"`, q.parent_choice_id, ['choice'])) continue;
+      if (!ref(`Element "${q.element_id}"`, q.parent_choice_id, ['choice'])) continue;
       if (!followUps.has(q.parent_choice_id)) followUps.set(q.parent_choice_id, []);
       followUps.get(q.parent_choice_id).push(q);
     } else {
-      if (!sectionQuestions.has(q.section_id)) sectionQuestions.set(q.section_id, []);
-      sectionQuestions.get(q.section_id).push(q);
+      if (!sectionElements.has(q.section_id)) sectionElements.set(q.section_id, []);
+      sectionElements.get(q.section_id).push(q);
     }
-    for (const m of list(q.help_message_ids)) ref(`Question "${q.question_id}" help`, m, ['message']);
+    for (const m of list(q.help_message_ids)) ref(`Element "${q.element_id}" help`, m, ['message']);
   }
 
   // Choices -------------------------------------------------------------
   const questionChoices = new Map();
   const choiceQuestion = new Map();
   for (const ch of choices) {
-    if (!ref(`Choice "${ch.choice_id}"`, ch.question_id, ['question'])) continue;
-    if (!questionChoices.has(ch.question_id)) questionChoices.set(ch.question_id, []);
-    questionChoices.get(ch.question_id).push(ch);
-    choiceQuestion.set(ch.choice_id, ch.question_id);
+    if (!ref(`Choice "${ch.choice_id}"`, ch.element_id, ['element'])) continue;
+    if (!questionChoices.has(ch.element_id)) questionChoices.set(ch.element_id, []);
+    questionChoices.get(ch.element_id).push(ch);
+    choiceQuestion.set(ch.choice_id, ch.element_id);
     for (const m of list(ch.help_message_ids)) ref(`Choice "${ch.choice_id}" help`, m, ['message']);
   }
 
@@ -134,7 +139,7 @@ export function buildModel(data, surveyId) {
   for (const cnd of mine('RuleConditions')) {
     const r = ruleIndex.get(cnd.rule_id);
     if (!r) { problems.push({ level: 'warning', text: `A rule condition names rule "${cnd.rule_id}", which is not in the survey.` }); continue; }
-    ref(`Rule "${cnd.rule_id}" condition`, cnd.subject_id, ['choice', 'question', 'rule', 'section']);
+    ref(`Rule "${cnd.rule_id}" condition`, cnd.subject_id, ['choice', 'element', 'rule', 'section']);
     r.conditions.push({ subject: cnd.subject_id, operator: cnd.operator || 'is_true', value: cnd.value ?? '' });
   }
   for (const act of mine('RuleActions')) {
@@ -147,14 +152,13 @@ export function buildModel(data, surveyId) {
     }
     const expect = MESSAGE_ACTIONS.has(action) ? ['message']
       : action === 'set' || action === 'clear' ? ['choice']
-      : ['section', 'question', 'choice'];
+      : ['section', 'element', 'choice'];
     const targets = list(act.target_ids).filter((t) => ref(`Rule "${act.rule_id}" ${action}`, t, expect));
     r.actions.push({ branch: act.branch || 'then', action, targets });
   }
   for (const r of ruleIndex.values()) for (const t of r.triggers) ref(`Rule "${r.rule_id}" trigger`, t);
 
   for (const id of list(survey.status_choice_ids)) ref('Survey status choices', id, ['choice']);
-  if (survey.start_message_id) ref('Survey start page', survey.start_message_id, ['message']);
 
   return {
     survey,
@@ -164,14 +168,13 @@ export function buildModel(data, surveyId) {
     sections,
     topSections,
     sectionKids: (id) => sectionKids.get(id) ?? [],
-    sectionQuestions: (id) => sectionQuestions.get(id) ?? [],
+    sectionElements: (id) => sectionElements.get(id) ?? [],
     followUps: (choiceId) => followUps.get(choiceId) ?? [],
-    choicesOf: (questionId) => questionChoices.get(questionId) ?? [],
+    choicesOf: (elementId) => questionChoices.get(elementId) ?? [],
     questionOf: (choiceId) => choiceQuestion.get(choiceId),
-    questions,
+    elements,
     choices,
     messages,
-    pages: messages.filter((m) => m.message_type === 'page'),
     rules: [...ruleIndex.values()],
     statusChoices: list(survey.status_choice_ids).filter((id) => kindOf(id) === 'choice'),
     problems,

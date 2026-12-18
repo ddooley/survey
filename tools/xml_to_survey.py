@@ -4,6 +4,11 @@ Convert the legacy Bail Options survey (survey_document.xml, help_document.xml,
 info_document.xml, content.html, instructions.html and the hand-written rules
 in index.js) into a DataHarmonizer "Survey" template JSON file.
 
+The result has an Introduction and Instructions (content sections), the
+Bail Options Form with its four parts, the Submissions Document (report),
+the Judicial Interim Release Form (printable form) and References (content).
+Text becomes simple HTML for the template's html fields.
+
 The output is the JSON that DataHarmonizer saves for the Survey template
 (web/templates/survey in DH_rework), so it can be opened, edited and saved in
 DataHarmonizer, and read by the React survey engine in this repository.
@@ -15,6 +20,7 @@ Problems found in the legacy files (duplicate IDs, references to IDs that do
 not exist, help types the engine never ran) are printed as warnings.
 """
 
+import html
 import json
 import re
 import sys
@@ -33,161 +39,143 @@ def warn(msg):
 
 
 # ---------------------------------------------------------------- text ----
+# Text becomes simple HTML (the Survey template's html type): p, br, strong,
+# em, ul/ol/li, a, table. The engine shows only those tags.
 
-def inline_md(el):
-    """Markdown for the mixed content of a <paragraph> or similar element."""
-    out = [escape_md(el.text or '')]
+def esc(t):
+    return re.sub(r'\s+', ' ', html.escape(t or '', quote=False))
+
+
+def inline_html(el):
+    """HTML for the mixed content of a <paragraph> or similar element."""
+    out = [esc(el.text)]
     for child in el:
         tag = child.tag
-        inner = inline_md(child)
+        inner = inline_html(child)
         if tag in ('strong', 'emphasis'):
-            mark = '**' if tag == 'strong' else '*'
-            m = re.match(r'^(\s*)(.*?)(\s*)$', inner, re.S)
-            out.append(f'{m.group(1)}{mark}{m.group(2)}{mark}{m.group(3)}' if m.group(2) else inner)
+            t = 'strong' if tag == 'strong' else 'em'
+            m = re.match(r'^(\s*(?:<br>\s*)*)(.*?)((?:\s*<br>)*\s*)$', inner, re.S)
+            out.append(f'{m.group(1)}<{t}>{m.group(2)}</{t}>{m.group(3)}' if m.group(2).strip() else inner)
         elif tag == 'linebreak':
-            out.append('\n')
+            out.append('<br>')
         elif tag == 'link':
             href = child.get('href', '')
             if href and href != '#' and not child.get('onclick'):
-                out.append(f'[{inner.strip() or href}]({href})')
+                out.append(f'<a href="{html.escape(href)}">{inner.strip() or esc(href)}</a>')
             else:
                 out.append(inner)
-        elif tag in ('superscript', 'subscript', 'value', 'span'):
-            out.append(inner)
+        elif tag == 'superscript':
+            out.append(f'<sup>{inner}</sup>')
         elif tag == 'code':
             pass
         else:
             out.append(inner)
-        out.append(escape_md(child.tail or ''))
+        out.append(esc(child.tail))
     return ''.join(out)
 
 
-def escape_md(s):
-    # Only * starts emphasis in the engine's markdown, so only it needs care.
-    return re.sub(r'\s+', ' ', s).replace('*', '\\*')
+def tidy(h):
+    h = re.sub(r'\s*<br>\s*', '<br>', h).strip()
+    h = re.sub(r'^(<br>)+|(<br>)+$', '', h)
+    h = re.sub(r'(<br>){3,}', '<br><br>', h)
+    return h.strip()
 
 
-def clean_lines(s):
-    lines = [ln.strip() for ln in s.split('\n')]
-    # collapse runs of blank lines made by <linebreak/><linebreak/>
-    text = '\n'.join(lines)
-    text = re.sub(r'\n{3,}', '\n\n', text)
-    return text.strip()
-
-
-def table_md(table):
+def table_html(table):
     rows = []
     for tr in table.iter('tr'):
         cells = []
         for cell in tr:
             if cell.tag in ('td', 'th'):
-                txt = ' '.join(clean_lines(inline_md(p)).replace('\n', ' ') for p in cell) or clean_lines(inline_md(cell))
-                cells.append(txt.replace('|', '\\|').strip() or ' ')
+                txt = '<br>'.join(t for t in (tidy(inline_html(p)) for p in cell) if t) or tidy(inline_html(cell))
+                cells.append(f'<{cell.tag}>{txt}</{cell.tag}>')
         if cells:
-            rows.append(cells)
-    if not rows:
-        return ''
-    width = max(len(r) for r in rows)
-    rows = [r + [' '] * (width - len(r)) for r in rows]
-    lines = ['| ' + ' | '.join(rows[0]) + ' |', '|' + '---|' * width]
-    lines += ['| ' + ' | '.join(r) + ' |' for r in rows[1:]]
-    return '\n'.join(lines)
+            rows.append('<tr>' + ''.join(cells) + '</tr>')
+    return '<table>' + ''.join(rows) + '</table>' if rows else ''
 
 
-def block_md(el):
-    """Markdown for a block element: paragraph, orderedlist, table."""
+def block_html(el):
+    """HTML for a block element: paragraph, orderedlist, table."""
     if el.tag == 'paragraph':
         if any(c.tag == 'link' and c.get('onclick', '').find('showForm') >= 0 for c in el):
             return ''  # legacy "Continue to next section" links; the engine has its own
         parts = []
         buf = ET.Element('paragraph')
         buf.text = el.text
-        # tables can sit inside paragraphs; split around them
-        for child in el:
+        for child in el:   # tables can sit inside paragraphs; split around them
             if child.tag == 'table':
-                parts.append(clean_lines(inline_md(buf)))
-                parts.append(table_md(child))
+                parts.append(tidy(inline_html(buf)))
+                parts.append(table_html(child))
                 buf = ET.Element('paragraph')
                 buf.text = child.tail
             else:
                 buf.append(child)
-        parts.append(clean_lines(inline_md(buf)))
-        return '\n\n'.join(p for p in parts if p)
+        parts.append(tidy(inline_html(buf)))
+        return ''.join(p if p.startswith('<table') else f'<p>{p}</p>' for p in parts if p)
     if el.tag in ('orderedlist', 'list', 'unorderedlist'):
-        items = [clean_lines(inline_md(i)).replace('\n', ' ') for i in el if i.tag == 'item']
-        if el.tag == 'orderedlist':
-            return '\n'.join(f'{n}. {t}' for n, t in enumerate(items, 1))
-        return '\n'.join(f'- {t}' for t in items)
+        items = ''.join(f'<li>{tidy(inline_html(i))}</li>' for i in el if i.tag == 'item')
+        return f'<ol>{items}</ol>' if el.tag == 'orderedlist' else f'<ul>{items}</ul>'
     if el.tag == 'table':
-        return table_md(el)
-    return clean_lines(inline_md(el))
+        return table_html(el)
+    t = tidy(inline_html(el))
+    return f'<p>{t}</p>' if t else ''
 
 
-def blocks_md(els):
-    return '\n\n'.join(b for b in (block_md(e) for e in els) if b)
+def blocks_html(els):
+    return ''.join(block_html(e) for e in els)
 
 
-class HtmlToMd(HTMLParser):
-    """Just enough HTML to Markdown for the two static legacy pages."""
+def plain_text(h):
+    return html.unescape(re.sub(r'<[^>]+>', ' ', h)).split()
+
+
+class PageToHtml(HTMLParser):
+    """Keeps the simple parts of the two static legacy pages."""
+    KEEP = {'p': 'p', 'div': 'p', 'b': 'strong', 'strong': 'strong', 'i': 'em', 'em': 'em',
+            'ul': 'ul', 'ol': 'ol', 'li': 'li', 'br': 'br'}
 
     def __init__(self):
         super().__init__()
         self.out = []
         self.in_body = False
-        self.list_stack = []
 
     def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
         if tag == 'body':
             self.in_body = True
         if not self.in_body:
             return
-        if tag in ('p', 'div'):
-            self.out.append('\n\n')
-        elif tag in ('b', 'strong'):
-            self.out.append('**')
-        elif tag == 'br':
-            self.out.append('\n')
-        elif tag in ('ul', 'ol'):
-            self.list_stack.append(tag)
-            self.out.append('\n')
-        elif tag == 'li':
-            self.out.append('\n- ')
+        if tag in self.KEEP:
+            self.out.append(f'<{self.KEEP[tag]}>')
         elif tag == 'img':
-            src = a.get('src', '')
-            icon = {'icon_document.gif': 'Book icon:', 'icon_info.gif': 'Info icon:'}.get(src.split('/')[-1])
+            icon = {'icon_document.gif': 'Book icon:', 'icon_info.gif': 'Info icon:'}.get(dict(attrs).get('src', '').split('/')[-1])
             if icon:
-                self.out.append(f'**{icon}**')
+                self.out.append(f'<strong>{icon}</strong> ')
 
     def handle_endtag(self, tag):
-        if not self.in_body:
-            return
-        if tag in ('b', 'strong'):
-            self.out.append('**')
-        elif tag in ('p', 'div'):
-            self.out.append('\n\n')
-        elif tag in ('ul', 'ol') and self.list_stack:
-            self.list_stack.pop()
-            self.out.append('\n\n')
+        if self.in_body and tag in self.KEEP and tag != 'br':
+            self.out.append(f'</{self.KEEP[tag]}>')
+        if tag == 'body':
+            self.in_body = False
 
     def handle_data(self, data):
         if self.in_body:
-            self.out.append(re.sub(r'\s+', ' ', data).replace('*', '\\*'))
+            self.out.append(esc(data))
 
-    def markdown(self):
-        text = ''.join(self.out)
-        text = re.sub(r'\*\*\s+', '** ', text)
-        text = re.sub(r'[ \t]+\n', '\n', text)
-        text = re.sub(r'\n[ \t]+', '\n', text)
-        text = re.sub(r'\n{3,}', '\n\n', text)
-        text = text.replace('\n- \n', '\n')
-        return text.strip()
+    def result(self):
+        h = ''.join(self.out)
+        h = re.sub(r'\s+', ' ', h)
+        h = re.sub(r'<p>\s*</p>|<li>\s*</li>', '', h)
+        h = re.sub(r'</li>([^<]+)</li>', r'</li><li>\1</li>', h)   # the legacy page has a stray </li>
+        h = re.sub(r'\s*(</?(p|ul|ol|li)>)\s*', r'\1', h)
+        # text outside any block goes in a paragraph
+        h = re.sub(r'(^|</p>|</ul>|</ol>)([^<][^<]*?)(?=<p>|<ul>|<ol>|$)', lambda m: m.group(1) + (f'<p>{m.group(2).strip()}</p>' if m.group(2).strip() else ''), h)
+        return h.strip()
 
 
-def html_page_md(path):
-    p = HtmlToMd()
+def html_page(path):
+    p = PageToHtml()
     p.feed(path.read_text(encoding='utf-8', errors='replace'))
-    return p.markdown()
+    return p.result()
 
 
 def read_xml(path):
@@ -205,7 +193,8 @@ def read_xml(path):
 class Converter:
     def __init__(self, src):
         self.src = Path(src)
-        self.sections, self.questions, self.choices = [], [], []
+        self.sections, self.elements, self.choices = [], [], []
+        self.cited = {}          # web address -> title of the help document that cites it
         self.messages, self.rules, self.conditions, self.actions = [], [], [], []
         self.kind = {}            # id -> section|question|choice|message|rule
         self.anon = 0
@@ -228,14 +217,6 @@ class Converter:
 
     # messages ---------------------------------------------------------
     def load_messages(self):
-        order = 0
-        for name, page_id, title in (('content.html', 'page_introduction', 'Introduction'),
-                                     ('instructions.html', 'page_instructions', 'Instructions')):
-            path = self.src / name
-            if path.exists():
-                order += 1
-                self.messages.append(dict(survey_id=SURVEY_ID, message_id=self.claim(page_id, 'message'),
-                                          message_type='page', order=order, title=title, text=html_page_md(path)))
         for name, mtype in (('help_document.xml', 'help'), ('info_document.xml', 'document')):
             path = self.src / name
             if not path.exists():
@@ -250,43 +231,86 @@ class Converter:
                     continue
                 blocks = [c for c in h if c.tag != 'title']
                 title_el = h.find('title')
-                text = blocks_md(blocks)
-                title = clean_lines(inline_md(title_el)) if title_el is not None else ''
+                text = blocks_html(blocks)
+                title = tidy(inline_html(title_el)) if title_el is not None else ''
                 if not title and mtype == 'document':
                     # a leading bold-only paragraph is the document's heading
-                    m = re.match(r'^\*\*([^*\n]+)\*\*\s*(\n\n|$)', text)
+                    m = re.match(r'^<p><strong>([^<]+)</strong></p>', text)
                     if m:
-                        title = m.group(1).strip()
+                        title = html.unescape(m.group(1)).strip()
                         text = text[m.end():].strip()
+                for a in re.finditer(r'<a href="(https?://[^"]+)">', text):
+                    self.cited.setdefault(html.unescape(a.group(1)), title or mid)
                 self.messages.append(dict(survey_id=SURVEY_ID, message_id=self.claim(mid, 'message'),
-                                          message_type=mtype, title=title, text=text or '(empty)'))
+                                          message_type=mtype, title=title, description=text or '<p>(empty)</p>'))
 
     # survey -----------------------------------------------------------
+    def content_section(self, sid, order, title, description):
+        self.sections.append(dict(survey_id=SURVEY_ID, section_id=self.claim(sid, 'section'), order=order,
+                                  title=title, section_type='content', description=description))
+
     def load_survey(self):
+        order = 0
+        for name, sid, title in (('content.html', 'introduction', 'Introduction'),
+                                 ('instructions.html', 'instructions', 'Instructions')):
+            if (self.src / name).exists():
+                order += 1
+                self.content_section(sid, order, title, html_page(self.src / name))
+
         root = read_xml(self.src / 'survey_document.xml')
         version = (root.findtext('version') or '').replace('Version', '').strip()
-        order = 0
+        order += 1
+        # The legacy menu grouped the four question sections as "Bail Options Forms".
+        self.sections.append(dict(survey_id=SURVEY_ID, section_id=self.claim('bail_form', 'section'), order=order,
+                                  title='Bail Options Form', section_type='questionnaire', parts_as_pages=True,
+                                  description='<p>Answer the questions in each part. Your answers build the Submissions Document and the Judicial Interim Release Form.</p>'))
+        part = 0
         for sec in [s for s in root if s.tag == 'section']:
-            order += 1
-            parent = None
-            if sec.get('id', '').endswith('_summary') and sec.get('id') != 'section_summary':
-                parent = 'section_summary'   # legacy menu showed these together
-            self.section(sec, order, parent)
-        return version
+            sid = sec.get('id', '')
+            if sid in ('section_1', 'section_2', 'section_3', 'section_4'):
+                part += 1
+                self.section(sec, part, 'bail_form')
+            elif sid.endswith('_summary') and sid != 'section_summary':
+                part += 1
+                self.section(sec, 100 + part, 'section_summary')   # legacy menu showed these together
+            else:
+                order += 1
+                self.section(sec, order, None)
+        return version, order
+
+    def references(self, order):
+        """A reference list: the legacy menu's supporting document and the web pages the help documents cite."""
+        sid = self.claim('references', 'section')
+        self.sections.append(dict(survey_id=SURVEY_ID, section_id=sid, order=order, title='References',
+                                  section_type='content',
+                                  description='<p>Supporting documents and the web pages that the help documents refer to. Some of these addresses date from the original site and may have moved.</p>'))
+        refs = [('ref_charge_precedents', 'Charge Precedents',
+                 '<p>Precedent wording for charges, from the original site\'s Supporting Documents menu (Word document).</p>',
+                 'https://github.com/ddooley/survey/raw/main/reference/Justin_Precedents.doc')]
+        names = {
+            'canlii.org/ca/sta/c-46/sec503': 'Criminal Code, section 503',
+            'canlii.org/ca/sta/c-46/sec505': 'Criminal Code, section 505',
+            'police_release_February2005': 'Police release, February 2005 (BC Ministry of Public Safety and Solicitor General)',
+            'telus.net/prtc/Bail01': 'Henry Waldock: bail conditions',
+        }
+        n = 1
+        for url, cited_in in self.cited.items():
+            name = next((v for k, v in names.items() if k in url), url)
+            n += 1
+            refs.append((f'ref_{n}', name, f'<p>Cited in the help document "{html.escape(cited_in, quote=False)}".</p>', url))
+        for i, (rid, name, desc, url) in enumerate(refs, 1):
+            self.elements.append(dict(survey_id=SURVEY_ID, element_id=self.claim(rid, 'element'), section_id=sid,
+                                      order=i, element_type='reference', name=name, description=desc, see_also=url))
 
     def section(self, el, order, parent):
         sid = self.claim(self.new_id('section_', el.get('id')), 'section')
-        stype = 'form' if sid == 'section_JIR' else 'report' if 'summary' in sid else 'questionnaire'
-        if parent is not None and parent in self.kind:
-            stype = 'report'
-        title = clean_lines(inline_md(el.find('title'))) if el.find('title') is not None else ''
+        stype = 'printable_form' if sid == 'section_JIR' or parent == 'section_JIR' else 'report' if 'summary' in sid else 'questionnaire'
+        title = tidy(inline_html(el.find('title'))) if el.find('title') is not None else ''
         row = dict(survey_id=SURVEY_ID, section_id=sid, order=order, section_type=stype)
         if title:
-            row['title'] = title
+            row['title'] = html.unescape(title)
         if parent:
             row['parent_section_id'] = parent
-        if el.tag == 'subsection':
-            row['section_type'] = 'form' if sid.startswith('JIR') or parent == 'section_JIR' else row['section_type']
         cls = (el.get('class') or '').split()
         if 'hidden' in cls:
             row['initially'] = 'hidden'
@@ -311,7 +335,7 @@ class Converter:
                 sub += 1
                 self.section(child, 1000 + sub, sid)
             elif child.tag in ('paragraph', 'table', 'orderedlist'):
-                text = block_md(child)
+                text = block_html(child)
                 if not text:
                     continue
                 if not started:
@@ -322,30 +346,26 @@ class Converter:
             else:
                 warn(f'section {sid}: element <{child.tag}> not converted')
         if intro:
-            row['text'] = '\n\n'.join(intro)
+            row['description'] = ''.join(intro)
 
     def statement(self, el, sid, order, hidden, want, text=None):
-        qid = self.claim(self.new_id('stmt_', want), 'question')
+        eid = self.claim(self.new_id('text_', want), 'element')
         if text is None:
-            text = blocks_md([c for c in el if c.tag in ('paragraph', 'table', 'orderedlist')])
-        row = dict(survey_id=SURVEY_ID, question_id=qid, section_id=sid, order=order,
-                   text=text or ' ', input_type='statement')
+            text = blocks_html([c for c in el if c.tag in ('paragraph', 'table', 'orderedlist')])
+        row = dict(survey_id=SURVEY_ID, element_id=eid, section_id=sid, order=order,
+                   element_type='text_block', description=text or '<p></p>')
         if hidden:
             row['initially'] = 'hidden'
-        self.questions.append(row)
+        self.elements.append(row)
 
     def question(self, el, sid, parent_choice, order):
-        qid = self.claim(self.new_id('q_', el.get('id')), 'question')
+        eid = self.claim(self.new_id('q_', el.get('id')), 'element')
         qtype = el.get('type') or 'radio'
         answers = [a for a in el if a.tag == 'answer']
-        blocks = [c for c in el if c.tag in ('paragraph', 'table', 'orderedlist')]
-        text = blocks_md(blocks)
-        if not answers:
-            input_type = 'statement'
-        else:
-            input_type = {'radio': 'single', 'checkbox': 'multiple'}.get(qtype, 'single')
-        row = dict(survey_id=SURVEY_ID, question_id=qid, section_id=sid, order=order,
-                   text=text or ' ', input_type=input_type)
+        text = blocks_html([c for c in el if c.tag in ('paragraph', 'table', 'orderedlist')])
+        etype = 'text_block' if not answers else {'radio': 'single', 'checkbox': 'multiple'}.get(qtype, 'single')
+        row = dict(survey_id=SURVEY_ID, element_id=eid, section_id=sid, order=order,
+                   element_type=etype, description=text or '<p></p>')
         if parent_choice:
             row['parent_choice_id'] = parent_choice
         cls = (el.get('class') or '').split()
@@ -356,15 +376,15 @@ class Converter:
         elif 'visible' not in cls and not parent_choice:
             # legacy CSS hid a top-level question unless it had class "visible"
             row['initially'] = 'hidden'
-        helps = self.help_ids(el, qid)
+        helps = self.help_ids(el, eid)
         if helps:
             row['help_message_ids'] = helps
         for h in el.findall('help'):
             if h.get('type') not in ('document', None, 'info'):
-                warn(f'question {qid}: <help type="{h.get("type")}"> on a question was never run by index.js; not converted')
-        self.questions.append(row)
+                warn(f'question {eid}: <help type="{h.get("type")}"> on a question was never run by index.js; not converted')
+        self.elements.append(row)
         for i, a in enumerate(answers, 1):
-            self.answer(a, qid, qtype, i, sid)
+            self.answer(a, eid, qtype, i, sid)
 
     def help_ids(self, el, owner):
         ids = []
@@ -377,8 +397,10 @@ class Converter:
         cid = self.claim(self.new_id('c_', el.get('id')), 'choice')
         atype = el.get('type') or ''
         blocks = [c for c in el if c.tag in ('paragraph', 'table', 'orderedlist')]
-        text = blocks_md(blocks)
-        row = dict(survey_id=SURVEY_ID, choice_id=cid, question_id=qid, order=order, text=text or ' ')
+        text = blocks_html(blocks)
+        if text.count('<p>') == 1 and text.startswith('<p>') and text.endswith('</p>'):
+            text = text[3:-4]   # a one-paragraph choice needs no <p>
+        row = dict(survey_id=SURVEY_ID, choice_id=cid, element_id=qid, order=order, description=text or ' ')
         if atype == 'button':
             row['choice_type'] = 'button'
             row['value'] = (el.findtext('value') or 'Done').strip()
@@ -454,7 +476,7 @@ class Converter:
             for htype, ids in acts:
                 if htype == 'hide':
                     # index.js disabled questions and answers it hid, and hid anything else
-                    dis = [i for i in ids if self.kind.get(i) in ('question', 'choice')]
+                    dis = [i for i in ids if self.kind.get(i) in ('element', 'choice')]
                     hid = [i for i in ids if i not in dis]
                     if dis:
                         actions.append(('disable', dis))
@@ -542,8 +564,8 @@ class Converter:
             for i in ids:
                 if i not in self.kind:
                     warn(f'{owner}: refers to unknown id {i!r}')
-        for q in self.questions:
-            chk(f'question {q["question_id"]} help', q.get('help_message_ids', []))
+        for q in self.elements:
+            chk(f'element {q["element_id"]} help', q.get('help_message_ids', []))
         for c in self.choices:
             chk(f'choice {c["choice_id"]} help', c.get('help_message_ids', []))
         for c in self.conditions:
@@ -553,25 +575,25 @@ class Converter:
 
     def run(self):
         self.load_messages()
-        version = self.load_survey()
+        version, order = self.load_survey()
+        self.references(order + 1)
         self.declarative_rules()
         self.coded_rules()
         self.check_refs()
         survey = dict(survey_id=SURVEY_ID, title='Bail Options in British Columbia', version=version or '0.5',
-                      description='Guides officers through judicial interim release (bail) decisions in British Columbia and builds a Submissions document and a Judicial Interim Release (JIR) form.',
+                      description='<p>Guides officers through judicial interim release (bail) decisions in British Columbia and builds a Submissions Document and a Judicial Interim Release (JIR) form.</p>',
                       in_language='en',
                       status_choice_ids=['status_release', 'status_stop', 'status_yd', 'status_adjourn', 'status_do', 'status_ro'],
-                      start_message_id='page_introduction',
                       author_notes='Converted from the legacy XML/XSLT version by tools/xml_to_survey.py.')
         return {
             'schema': SCHEMA_ID,
             'location': 'templates/survey',
-            'version': '0.1.0',
+            'version': '0.2.0',
             'in_language': 'en',
             'container': {
                 'Surveys': [survey],
                 'Sections': self.sections,
-                'Questions': self.questions,
+                'Elements': self.elements,
                 'Choices': self.choices,
                 'Messages': self.messages,
                 'Rules': self.rules,

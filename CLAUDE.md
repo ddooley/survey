@@ -5,8 +5,9 @@ Notes for Claude Code working in this repository.
 ## What this is
 
 A React survey engine. Surveys are written in DataHarmonizer's Survey
-template (LinkML, 1-many tabs: Survey, Section, Question, Choice, Message,
-Rule, RuleCondition, RuleAction; see `web/templates/survey/README.md` on the
+template (LinkML, 1-many tabs: Survey, Section, Element, Choice, Message,
+Rule, RuleCondition, RuleAction; elements are questions, text blocks or
+references; see `web/templates/survey/README.md` on the
 `survey` branch of ddooley/DH_rework). This engine reads the JSON that
 DataHarmonizer saves (`{schema, version, in_language, container: {Surveys:
 [...], Sections: [...], ...}}`) and presents the survey.
@@ -33,7 +34,8 @@ npm is the package manager.
   the Survey template README in DH_rework.
 - Menu values may arrive as titles from DataHarmonizer; `model.js` normalizes
   them with `code()`. Multivalued fields may be JSON arrays or `|`/`;` text.
-- Survey text is Markdown rendered by `src/markdown.jsx` into React
-  elements. Never insert survey text as HTML.
-- IDs of sections, questions, choices, messages and rules share one
+- Survey text is in html fields, rendered by `src/html.jsx` into React
+  elements with a short list of allowed tags. Never insert survey text with
+  innerHTML or dangerouslySetInnerHTML.
+- IDs of sections, elements, choices, messages and rules share one
   namespace within a survey.

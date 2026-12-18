@@ -21,7 +21,7 @@
 // Advice, alert, info and document actions are not state: they are messages
 // that appear in response to a change (see messagesFor()).
 
-import { bool, list, MESSAGE_ACTIONS } from './model.js';
+import { bool, list, isQuestion, MESSAGE_ACTIONS } from './model.js';
 
 const MAX_PASSES = 25;
 
@@ -52,11 +52,11 @@ function compare(a, b) {
   return String(a).localeCompare(String(b));
 }
 
-/** The answer values of a question: choice values (or IDs) for choice questions, else its entry. */
+/** The answer values of a question element: choice values (or IDs) for choice questions, else its entry. */
 export function answerValues(model, state, responses, qid) {
   const q = model.row(qid);
   if (!q) return [];
-  if (q.input_type === 'single' || q.input_type === 'multiple') {
+  if (q.element_type === 'single' || q.element_type === 'multiple') {
     return model.choicesOf(qid)
       .filter((c) => c.choice_type !== 'button' && state.selected.has(c.choice_id))
       .map((c) => (c.value ? String(c.value) : c.choice_id));
@@ -72,7 +72,7 @@ function testCondition(model, ctx, cond) {
   if (kind === 'choice') truth = isButton(model, subject) ? ctx.pressed === subject : ctx.selected.has(subject);
   else if (kind === 'rule') truth = ctx.holds(subject);
   else if (kind === 'section') truth = ctx.shown(subject);
-  else if (kind === 'question') {
+  else if (kind === 'element') {
     const vals = answerValues(model, ctx, ctx.responses, subject);
     truth = vals.length > 0;
     switch (operator) {
@@ -180,7 +180,7 @@ function withContainers(model, id) {
     const kind = model.kindOf(cur);
     const row = model.row(cur);
     if (kind === 'choice') cur = model.questionOf(cur);
-    else if (kind === 'question' && !row.parent_choice_id) cur = row.section_id;
+    else if (kind === 'element' && !row.parent_choice_id) cur = row.section_id;
     else if (kind === 'section' && row.parent_section_id) cur = row.parent_section_id;
     else break;
     if (!cur) break;
@@ -199,7 +199,7 @@ function effective(model, flag, isSelected) {
     const kind = model.kindOf(id);
     const row = model.row(id);
     if (kind === 'choice') return model.questionOf(id);
-    if (kind === 'question') return row.parent_choice_id || row.section_id;
+    if (kind === 'element') return row.parent_choice_id || row.section_id;
     if (kind === 'section') return row.parent_section_id;
     return null;
   };
@@ -208,7 +208,7 @@ function effective(model, flag, isSelected) {
     if (!model.kindOf(id) || depth > 200) return false;
     let v = flag(id).shown;
     const row = model.row(id);
-    if (v && model.kindOf(id) === 'question' && row.parent_choice_id) v = isSelected(row.parent_choice_id);
+    if (v && model.kindOf(id) === 'element' && row.parent_choice_id) v = isSelected(row.parent_choice_id);
     const p = parentOf(id);
     if (v && p) v = shown(p, depth + 1);
     shownMemo.set(id, v);
@@ -253,9 +253,9 @@ export function messagesFor(model, before, after, changedId) {
 
 /** Required questions that are shown and enabled but not answered. */
 export function unanswered(model, state, responses) {
-  return model.questions.filter((q) => bool(q.required) && q.input_type !== 'statement'
-    && state.shown(q.question_id) && state.enabled(q.question_id)
-    && answerValues(model, state, responses, q.question_id).length === 0);
+  return model.elements.filter((q) => bool(q.required) && isQuestion(q)
+    && state.shown(q.element_id) && state.enabled(q.element_id)
+    && answerValues(model, state, responses, q.element_id).length === 0);
 }
 
 /** Apply a respondent's click on a choice; returns new responses. */
@@ -265,7 +265,7 @@ export function toggleChoice(model, responses, choiceId) {
   const q = model.row(qid);
   const selected = { ...responses.selected };
   const siblings = model.choicesOf(qid).filter((c) => c.choice_id !== choiceId && c.choice_type !== 'button');
-  const multiple = q?.input_type === 'multiple';
+  const multiple = q?.element_type === 'multiple';
   const type = choice?.choice_type || '';
   if (selected[choiceId] && (multiple || type === 'inclusive')) {
     delete selected[choiceId];
@@ -295,11 +295,11 @@ export function setChoiceText(responses, choiceId, text) {
 /** A plain record of the answers, for saving. */
 export function exportResponses(model, state, responses) {
   const answers = {};
-  for (const q of model.questions) {
-    if (q.input_type === 'statement' || !state.shown(q.question_id)) continue;
-    const vals = answerValues(model, state, responses, q.question_id);
+  for (const q of model.elements) {
+    if (!isQuestion(q) || !state.shown(q.element_id)) continue;
+    const vals = answerValues(model, state, responses, q.element_id);
     if (!vals.length) continue;
-    answers[q.question_id] = q.input_type === 'multiple' ? vals : vals[0];
+    answers[q.element_id] = q.element_type === 'multiple' ? vals : vals[0];
   }
   const choiceText = {};
   for (const [id, t] of Object.entries(responses.choiceText ?? {})) if (state.selected.has(id) && t) choiceText[id] = t;

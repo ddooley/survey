@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildModel, listSurveys, list } from './model.js';
+import { buildModel, listSurveys, list, isQuestion } from './model.js';
 import {
   emptyResponses, evaluate, messagesFor, toggleChoice, setValue, setChoiceText,
   exportResponses, importResponses, unanswered,
 } from './engine.js';
-import { Markdown, plain } from './markdown.jsx';
+import { Html, plain, firstLine } from './html.jsx';
 import { Icon } from './icons.jsx';
 import defaultSurvey from '../surveys/bail_options.json';
 
@@ -64,9 +64,7 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
   const [responses, setResponses] = useState(() => emptyResponses(model));
   const [notes, setNotes] = useState([]); // messages shown in the side panel
   const [docId, setDocId] = useState(null);
-  const [view, setView] = useState(() => (survey.start_message_id && model.row(survey.start_message_id)
-    ? { kind: 'page', id: survey.start_message_id }
-    : model.pages[0] ? { kind: 'page', id: model.pages[0].message_id } : { kind: 'section', id: model.topSections[0]?.section_id }));
+  const [view, setView] = useState(() => ({ kind: 'section', id: model.topSections[0]?.section_id }));
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [showProblems, setShowProblems] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -99,7 +97,7 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
       return;
     }
     const q = model.row(model.questionOf(choiceId));
-    if (autoAdvance && q?.input_type === 'single' && !responses.selected[choiceId]) scrollFrom.current = q.question_id;
+    if (autoAdvance && q?.element_type === 'single' && !responses.selected[choiceId]) scrollFrom.current = q.element_id;
     change(toggleChoice(model, responses, choiceId), choiceId);
   };
 
@@ -108,8 +106,8 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
     const from = scrollFrom.current;
     scrollFrom.current = null;
     if (!from || !mainRef.current) return;
-    const all = [...mainRef.current.querySelectorAll('[data-question]')].filter((el) => !el.classList.contains('is-statement') && !el.classList.contains('is-disabled'));
-    const i = all.findIndex((el) => el.dataset.question === from);
+    const all = [...mainRef.current.querySelectorAll('.element.question')].filter((el) => !el.classList.contains('is-disabled'));
+    const i = all.findIndex((el) => el.dataset.element === from);
     const next = all[i + 1];
     if (next) {
       next.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
@@ -121,7 +119,7 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
   const openHelp = (messageId) => {
     const m = model.row(messageId);
     if (!m) return;
-    if (m.message_type === 'document' || m.message_type === 'page') setDocId(messageId);
+    if (m.message_type === 'document') setDocId(messageId);
     else setNotes([{ type: 'info', messageId }]);
   };
 
@@ -134,6 +132,10 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
   };
 
   const visibleTop = model.topSections.filter((s) => state.shown(s.section_id));
+  const partsOf = (s) => (s.parts_as_pages ? model.sectionKids(s.section_id).filter((k) => state.shown(k.section_id)) : []);
+  // The menu and the Back/Next order: top-level sections, each followed by
+  // its parts when it shows them as pages.
+  const nav = visibleTop.flatMap((s) => [{ s, depth: 0 }, ...partsOf(s).map((k) => ({ s: k, depth: 1 }))]);
   const go = (v) => {
     setView(v);
     setNavOpen(false);
@@ -170,32 +172,17 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
   const missing = unanswered(model, state, responses);
 
   let main;
-  if (view.kind === 'page') {
-    const page = model.row(view.id);
-    main = (
-      <article className="page">
-        {page?.title && <h1>{page.title}</h1>}
-        <Markdown text={page?.text} />
-        {model.topSections[0] && (
-          <div className="page-actions">
-            <button className="btn primary" onClick={() => go({ kind: 'section', id: visibleTop[0]?.section_id })}>
-              Start the survey <Icon name="arrow" />
-            </button>
-          </div>
-        )}
-      </article>
-    );
-  } else if (view.kind === 'all') {
-    main = visibleTop.map((s) => <SectionView key={s.section_id} section={s} ctx={ctx} depth={0} />);
+  if (view.kind === 'all') {
+    main = visibleTop.map((s) => <SectionView key={s.section_id} section={s} ctx={ctx} depth={0} allParts />);
   } else {
     const s = model.row(view.id);
-    const i = visibleTop.findIndex((x) => x.section_id === view.id);
-    const prev = visibleTop[i - 1];
-    const next = visibleTop[i + 1];
+    const i = nav.findIndex((x) => x.s.section_id === view.id);
+    const prev = nav[i - 1]?.s;
+    const next = nav[i + 1]?.s;
     main = (
       <>
         {s && state.shown(view.id)
-          ? <SectionView section={s} ctx={ctx} depth={0} />
+          ? <SectionView section={s} ctx={ctx} depth={0} onOpenPart={(id) => go({ kind: 'section', id })} />
           : <p className="muted">This section is not shown for the answers given so far.</p>}
         <nav className="pager" aria-label="Section navigation">
           {prev ? <button className="btn" onClick={() => go({ kind: 'section', id: prev.section_id })}><Icon name="back" /> {sectionTitle(prev)}</button> : <span />}
@@ -216,7 +203,7 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
         {model.statusChoices.length > 0 && (
           <div className="status-chips" role="status" aria-label="Status">
             {model.statusChoices.map((id) => (
-              <span key={id} className={`chip status ${state.selected.has(id) ? 'on' : ''}`} title={plain(model.row(id).text)}>
+              <span key={id} className={`chip status ${state.selected.has(id) ? 'on' : ''}`} title={plain(model.row(id).description)}>
                 {state.selected.has(id) && <Icon name="check" />}{statusLabel(model.row(id))}
               </span>
             ))}
@@ -233,23 +220,12 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
             </select>
           </label>
         )}
-        {model.pages.length > 0 && (
-          <ul className="nav-list">
-            {model.pages.map((p) => (
-              <li key={p.message_id}>
-                <button className={view.kind === 'page' && view.id === p.message_id ? 'active' : ''} onClick={() => go({ kind: 'page', id: p.message_id })}>
-                  <Icon name="page" /> {p.title || p.message_id}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
         <div className="nav-heading">Sections</div>
         <ul className="nav-list">
-          {visibleTop.map((s) => (
-            <li key={s.section_id}>
+          {nav.map(({ s, depth }) => (
+            <li key={s.section_id} className={depth ? 'part' : ''}>
               <button className={view.kind === 'section' && view.id === s.section_id ? 'active' : ''} onClick={() => go({ kind: 'section', id: s.section_id })}>
-                <Icon name={s.section_type === 'questionnaire' ? 'list' : 'doc'} /> {sectionTitle(s)}
+                <Icon name={SECTION_ICON[s.section_type] || 'list'} /> {sectionTitle(s)}
               </button>
             </li>
           ))}
@@ -279,7 +255,7 @@ function SurveyApp({ model, surveys, surveyId, onSurveyId, onOpenSurvey, loadErr
 
       <main className="content" ref={mainRef}>
         {notice && <div className="banner error" role="alert">{notice}<button className="icon-btn" aria-label="Dismiss" onClick={() => setNotice(null)}><Icon name="close" /></button></div>}
-        {missing.length > 0 && view.kind !== 'page' && (
+        {missing.length > 0 && (
           <div className="banner muted-banner">{missing.length} required {missing.length === 1 ? 'question is' : 'questions are'} not answered yet.</div>
         )}
         {main}
@@ -300,28 +276,139 @@ function sectionTitle(s) {
   return s.title || s.section_id;
 }
 
+const SECTION_ICON = { content: 'page', questionnaire: 'list', report: 'doc', printable_form: 'doc' };
+
 function statusLabel(choice) {
-  const t = plain(String(choice.text || '').split('\n')[0]).replace(/^\[hidden\]\s*/i, '');
+  const t = firstLine(choice.description).replace(/^\[hidden\]\s*/i, '');
   return choice.value || (t.length > 28 ? `${t.slice(0, 27)}…` : t) || choice.choice_id;
 }
 
-function SectionView({ section, ctx, depth }) {
+function SectionView({ section, ctx, depth, allParts = false, onOpenPart }) {
   const { model, state } = ctx;
   if (!state.shown(section.section_id)) return null;
   const disabled = !state.enabled(section.section_id);
   const H = depth === 0 ? 'h1' : 'h2';
-  const qs = model.sectionQuestions(section.section_id).filter((q) => state.shown(q.question_id));
-  const kids = model.sectionKids(section.section_id);
-  let n = 0;
+  const els = model.sectionElements(section.section_id).filter((e) => state.shown(e.element_id));
+  const kids = model.sectionKids(section.section_id).filter((k) => state.shown(k.section_id));
+  const asPages = section.parts_as_pages && !allParts && depth === 0 && onOpenPart;
   return (
     <section className={`section type-${section.section_type || 'questionnaire'} depth-${depth} ${disabled ? 'is-disabled' : ''}`} id={`section-${section.section_id}`}>
       {section.title && <H className="section-title">{section.title}</H>}
-      {section.text && <Markdown className="section-text" text={section.text} />}
-      {qs.map((q) => (
-        <QuestionView key={q.question_id} q={q} ctx={ctx} number={q.input_type === 'statement' || section.section_type !== 'questionnaire' ? null : ++n} />
-      ))}
-      {kids.map((k) => <SectionView key={k.section_id} section={k} ctx={ctx} depth={depth + 1} />)}
+      {section.description && <Html className="section-text" text={section.description} />}
+      <ElementList elements={els} ctx={ctx} numbered={section.section_type === 'questionnaire'} />
+      {asPages ? (
+        <ol className="parts">
+          {kids.map((k, i) => (
+            <li key={k.section_id}>
+              <button className="part-card" onClick={() => onOpenPart(k.section_id)}>
+                <span className="part-num">{i + 1}</span>
+                <span className="part-title">{sectionTitle(k)}</span>
+                <Icon name="arrow" />
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : kids.map((k) => <SectionView key={k.section_id} section={k} ctx={ctx} depth={depth + 1} allParts={allParts} />)}
     </section>
+  );
+}
+
+// Elements in order; runs of references become one reference list.
+function ElementList({ elements, ctx, numbered }) {
+  const out = [];
+  let refs = [];
+  let n = 0;
+  const flush = () => {
+    if (refs.length) out.push(<ReferenceList key={`refs-${refs[0].element_id}`} refs={refs} ctx={ctx} />);
+    refs = [];
+  };
+  for (const e of elements) {
+    if (e.element_type === 'reference') { refs.push(e); continue; }
+    flush();
+    out.push(<ElementView key={e.element_id} e={e} ctx={ctx} number={numbered && isQuestion(e) ? ++n : null} />);
+  }
+  flush();
+  return out;
+}
+
+function ReferenceList({ refs, ctx }) {
+  return (
+    <ul className="references">
+      {refs.map((r) => (
+        <li key={r.element_id} id={`e-${r.element_id}`} data-element={r.element_id} className={ctx.state.enabled(r.element_id) ? '' : 'is-disabled'}>
+          <div className="ref-name">
+            {r.see_also && /^(https?:|mailto:)/i.test(r.see_also)
+              ? <a href={r.see_also} target="_blank" rel="noreferrer noopener">{r.name || r.see_also}</a>
+              : <strong>{r.name || r.element_id}</strong>}
+          </div>
+          <Html className="ref-text" text={r.description} />
+          {r.see_also && <div className="ref-link">{r.see_also}</div>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ElementView({ e, ctx, number }) {
+  const { model, state } = ctx;
+  const id = e.element_id;
+  if (!state.shown(id)) return null;
+  const enabled = state.enabled(id);
+  const type = e.element_type || 'text_block';
+  const cls = `element type-${type} ${enabled ? '' : 'is-disabled'} ${isQuestion(e) ? 'question' : 'is-text'}`;
+  if (!isQuestion(e)) {
+    return (
+      <div className={cls} data-element={id} id={`e-${id}`}>
+        {e.name && <h3 className="block-title">{e.name}</h3>}
+        <Html text={e.description} />
+        <HelpIcons ids={e.help_message_ids} ctx={ctx} />
+      </div>
+    );
+  }
+  const choices = model.choicesOf(id).filter((c) => state.shown(c.choice_id));
+  const options = choices.filter((c) => c.choice_type !== 'button');
+  const buttons = choices.filter((c) => c.choice_type === 'button');
+  const chips = options.length > 0 && options.length <= 8 && options.every((c) => plain(c.description).length <= SHORT_CHOICE && !/<(p|br|ul|ol|table)\b/i.test(c.description || '') && !c.help_message_ids?.length && c.choice_type !== 'with_text');
+  const promptId = `prompt-${id}`;
+  return (
+    <div className={cls} data-element={id} id={`e-${id}`}>
+      <div className="prompt" id={promptId}>
+        {number && <span className="qnum">{number}</span>}
+        <Html text={e.description} />
+        {e.required && <span className="required" title="Required">*</span>}
+        <HelpIcons ids={e.help_message_ids} ctx={ctx} />
+      </div>
+      {(type === 'single' || type === 'multiple') && (
+        <div className={chips ? 'chips' : 'options'} role={type === 'single' ? 'radiogroup' : 'group'} aria-labelledby={promptId}>
+          {options.map((c) => (
+            <ChoiceView key={c.choice_id} c={c} ctx={ctx} multiple={type === 'multiple'} chip={chips} disabled={!enabled || !state.enabled(c.choice_id)} />
+          ))}
+        </div>
+      )}
+      {buttons.length > 0 && (
+        <div className="question-buttons">
+          {buttons.map((b) => (
+            <div key={b.choice_id} className="button-row">
+              <button className="btn tonal" disabled={!enabled || !state.enabled(b.choice_id)} onClick={() => ctx.onChoice(b.choice_id)}>{b.value || 'Continue'}</button>
+              {plain(b.description) && <Html className="button-text" text={b.description} />}
+            </div>
+          ))}
+        </div>
+      )}
+      {type === 'text' && <TextEntry q={e} ctx={ctx} disabled={!enabled} />}
+      {type === 'textarea' && <TextEntry q={e} ctx={ctx} disabled={!enabled} multiline />}
+      {type === 'number' && <TextEntry q={e} ctx={ctx} disabled={!enabled} kind="number" />}
+      {type === 'date' && <TextEntry q={e} ctx={ctx} disabled={!enabled} kind="date" />}
+      {options.filter((c) => state.selected.has(c.choice_id)).map((c) => {
+        const ups = model.followUps(c.choice_id).filter((f) => state.shown(f.element_id));
+        if (!ups.length) return null;
+        return (
+          <div key={c.choice_id} className="followups" aria-label={`Follow-up to ${plain(c.description)}`}>
+            <ElementList elements={ups} ctx={ctx} numbered={false} />
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -340,68 +427,6 @@ function HelpIcons({ ids, ctx }) {
   );
 }
 
-function QuestionView({ q, ctx, number }) {
-  const { model, state } = ctx;
-  const id = q.question_id;
-  if (!state.shown(id)) return null;
-  const enabled = state.enabled(id);
-  const type = q.input_type || 'single';
-  const cls = `question type-${type} ${enabled ? '' : 'is-disabled'} ${type === 'statement' ? 'is-statement' : ''}`;
-  if (type === 'statement') {
-    return (
-      <div className={cls} data-question={id} id={`q-${id}`}>
-        <Markdown text={q.text} />
-        <HelpIcons ids={q.help_message_ids} ctx={ctx} />
-      </div>
-    );
-  }
-  const choices = model.choicesOf(id).filter((c) => state.shown(c.choice_id));
-  const options = choices.filter((c) => c.choice_type !== 'button');
-  const buttons = choices.filter((c) => c.choice_type === 'button');
-  const chips = options.length > 0 && options.length <= 8 && options.every((c) => plain(c.text).length <= SHORT_CHOICE && !String(c.text).includes('\n') && !c.help_message_ids?.length && c.choice_type !== 'with_text');
-  const promptId = `prompt-${id}`;
-  return (
-    <div className={cls} data-question={id} id={`q-${id}`}>
-      <div className="prompt" id={promptId}>
-        {number && <span className="qnum">{number}</span>}
-        <Markdown text={q.text} />
-        {q.required && <span className="required" title="Required">*</span>}
-        <HelpIcons ids={q.help_message_ids} ctx={ctx} />
-      </div>
-      {(type === 'single' || type === 'multiple') && (
-        <div className={chips ? 'chips' : 'options'} role={type === 'single' ? 'radiogroup' : 'group'} aria-labelledby={promptId}>
-          {options.map((c) => (
-            <ChoiceView key={c.choice_id} c={c} ctx={ctx} multiple={type === 'multiple'} chip={chips} disabled={!enabled || !state.enabled(c.choice_id)} />
-          ))}
-        </div>
-      )}
-      {buttons.length > 0 && (
-        <div className="question-buttons">
-          {buttons.map((b) => (
-            <div key={b.choice_id} className="button-row">
-              <button className="btn tonal" disabled={!enabled || !state.enabled(b.choice_id)} onClick={() => ctx.onChoice(b.choice_id)}>{b.value || 'Continue'}</button>
-              {plain(b.text) && <Markdown className="button-text" text={b.text} />}
-            </div>
-          ))}
-        </div>
-      )}
-      {type === 'text' && <TextEntry q={q} ctx={ctx} disabled={!enabled} />}
-      {type === 'textarea' && <TextEntry q={q} ctx={ctx} disabled={!enabled} multiline />}
-      {type === 'number' && <TextEntry q={q} ctx={ctx} disabled={!enabled} kind="number" />}
-      {type === 'date' && <TextEntry q={q} ctx={ctx} disabled={!enabled} kind="date" />}
-      {options.filter((c) => state.selected.has(c.choice_id)).map((c) => {
-        const ups = model.followUps(c.choice_id).filter((f) => state.shown(f.question_id));
-        if (!ups.length) return null;
-        return (
-          <div key={c.choice_id} className="followups" aria-label={`Follow-up to ${plain(c.text)}`}>
-            {ups.map((f) => <QuestionView key={f.question_id} q={f} ctx={ctx} number={null} />)}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function ChoiceView({ c, ctx, multiple, chip, disabled }) {
   const { state, responses } = ctx;
   const on = state.selected.has(c.choice_id);
@@ -412,7 +437,7 @@ function ChoiceView({ c, ctx, multiple, chip, disabled }) {
   if (chip) {
     return (
       <button type="button" role={role} aria-checked={on} disabled={disabled} className={`chip choice ${on ? 'on' : ''} ${byRule ? 'by-rule' : ''}`} onClick={click} id={`c-${c.choice_id}`}>
-        {on && <Icon name="check" />}<Markdown inlineOnly text={c.text} />
+        {on && <Icon name="check" />}<Html inline text={c.description} />
       </button>
     );
   }
@@ -420,11 +445,11 @@ function ChoiceView({ c, ctx, multiple, chip, disabled }) {
     <div className={`option ${on ? 'on' : ''} ${disabled ? 'is-disabled' : ''} ${byRule ? 'by-rule' : ''}`}>
       <button type="button" role={role} aria-checked={on} disabled={disabled} className="option-hit" onClick={click} id={`c-${c.choice_id}`}>
         <span className={`mark ${role}`} aria-hidden="true">{on && <Icon name={role === 'radio' ? 'dot' : 'check'} />}</span>
-        <Markdown className="option-text" text={c.text} />
+        <Html className="option-text" text={c.description} />
       </button>
       <HelpIcons ids={c.help_message_ids} ctx={ctx} />
       {c.choice_type === 'with_text' && on && (
-        <input className="field inline" aria-label={`Details for ${plain(c.text)}`} value={responses.choiceText?.[c.choice_id] ?? ''}
+        <input className="field inline" aria-label={`Details for ${plain(c.description)}`} value={responses.choiceText?.[c.choice_id] ?? ''}
           onChange={(e) => ctx.onChoiceText(c.choice_id, e.target.value)} disabled={disabled} />
       )}
       {byRule && <span className="rule-note" title="Selected by the survey's rules">auto</span>}
@@ -433,14 +458,14 @@ function ChoiceView({ c, ctx, multiple, chip, disabled }) {
 }
 
 function TextEntry({ q, ctx, disabled, multiline, kind = 'text' }) {
-  const value = ctx.responses.values?.[q.question_id] ?? '';
+  const value = ctx.responses.values?.[q.element_id] ?? '';
   const common = {
     className: 'field',
     value,
     disabled,
     placeholder: q.placeholder || '',
-    'aria-labelledby': `prompt-${q.question_id}`,
-    onChange: (e) => ctx.onValue(q.question_id, e.target.value),
+    'aria-labelledby': `prompt-${q.element_id}`,
+    onChange: (e) => ctx.onValue(q.element_id, e.target.value),
   };
   if (multiline) return <textarea rows={4} {...common} />;
   const extra = kind === 'number' ? { min: q.minimum_value ?? undefined, max: q.maximum_value ?? undefined, step: 'any' } : {};
@@ -461,7 +486,7 @@ function MessagePanel({ notes, model, onClose, onOpenDoc }) {
         return (
           <div key={`${n.messageId}-${i}`} className={`message ${n.type}`}>
             <div className="message-type"><Icon name={n.type === 'alert' ? 'alert' : n.type === 'advice' ? 'bulb' : 'info'} /> {MESSAGE_LABEL[n.type]}{m.title ? `: ${m.title}` : ''}</div>
-            <Markdown text={m.text} />
+            <Html text={m.description} />
             {m.message_type === 'document' && <button className="btn text" onClick={() => onOpenDoc(m.message_id)}>Open as a page</button>}
           </div>
         );
@@ -487,7 +512,7 @@ function DocumentDialog({ model, id, onClose }) {
             <h2>{m.title || 'Document'}</h2>
             <button className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
           </div>
-          <div className="dialog-body"><Markdown text={m.text} /></div>
+          <div className="dialog-body"><Html text={m.description} /></div>
           <div className="dialog-foot"><button className="btn primary" onClick={onClose}><Icon name="back" /> Return to the survey</button></div>
         </>
       )}
