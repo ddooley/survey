@@ -1,0 +1,26 @@
+{
+  "name": "survey-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Presents surveys written in DataHarmonizer's Survey template (LinkML) to respondents.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/inline.mjs",
+    "test": "vitest run",
+    "convert-legacy": "python3 tools/xml_to_survey.py legacy surveys/bail_options.json"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

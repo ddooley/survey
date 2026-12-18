@@ -1,78 +1,12 @@
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN">
-<html>
-<head>
-	<title>Bail Options in British Columbia</title>
-	<link rel="stylesheet" href="styles.css" type="text/css" />
-	<script src="index.js" defer></script>
-</head>
-
-<body>
-
-	<div id="navigation">
-
-		<ul class="nav1" id="menu">
-			<li><a href="content.html" id="introduction" onclick="loadContent('content.html');menuRedraw(this);return false;">Introduction</a></li>
-
-			<li><a href="instructions.html" onclick="loadContent('instructions.html');menuRedraw(this);return false;">Instructions</a></li>
-
-			<li><a href = "#" onclick="menuRedraw(this);return false;">Bail Options Forms</a>
-				<ul class="nav3" style="display:none">
-					<li><a href="#" onclick="showForm('section_1');return false;" id="section_1">Preliminary Logic</a></li>
-					<li><a href="#" onclick="showForm('section_2');return false;" id="section_2">Primary Ground</a></li>
-					<li><a href="#" onclick="showForm('section_3');return false;" id="section_3">Secondary and Tertiary Grounds</a></li>
-					<li><a href="#" onclick="showForm('section_4');return false;" id="section_4">Nature of Offence</a></li>
-					<li><a href="#" onclick="showForm('section_summary,section_1_summary,section_2_summary,section_3_summary');return false;" id="section_summary">Submissions Document</a></li>
-					<li><a href="#" onclick="showForm('section_JIR');return false;" id="section_JIR">Judicial Interim Release Form</a></li>
-					<li><a href="#" onclick="showForm('section_all');return false;" id="section_all">All-in-one</a></li>
-				</ul>
-			</li>
-
-			<li><a href = "#" onclick="menuRedraw(this)">Supporting Documents</a>
-				<ul class="nav3" style="display:none">
-					<li><a href="reference/Justin_Precedents.doc" target="_blank" onclick="menuRedraw(this)">Charge Precedents</a></li>
-					<li><a href="admin/section_jir.xml" target="_blank">JIR Form (full version)</a></li>
-				</ul>
-			</li>
-		</ul>
-
-		<div id="commands">
-			<a href="#" onclick="resetAll();return false;">Reset (resets all forms)</a><br />
-			<a href="mailto:Rick.Craig@lawcourtsed.ca?subject=Bail%20Options%20in%20British%20Columbia%20Website">Site Feedback</a>
-		</div>
-
-	</div>
-
-	<input id="autoscroll" type="checkbox" value="1" checked="checked" style="display:none" />
-
-	<!-- CONTENT WINDOW -->
-	<div id="content" class="content"></div>
-
-	<div id="formArea">
-
-		<!-- HELP WINDOW -->
-		<div id="help_document" class="help_document"></div>
-
-		<!-- STATUS WINDOW -->
-		<div class="status_document" id="status_document">
-			<div>Status: </div>
-			<span id="status_release">Agree To Release</span> |
-			<span id="status_stop">Stop</span> |
-			<span id="status_yd">Transport to YD Center</span> |
-			<span id="status_adjourn">Section 516 Adjourn</span> |
-			<span id="status_do">Detain Order</span> |
-			<span id="status_ro">Reverse Onus</span>
-		</div>
-
-		<!-- FORM PANEL: info and survey overlay each other within this panel -->
-		<div id="form_panel">
-			<!-- INFO DOCUMENT WINDOW -->
-			<div id="info_document" class="info_document"></div>
-
-			<!-- SURVEY FORM WINDOW -->
-			<div id="survey_document" class="survey_document"></div>
-		</div>
-
-	</div>
-
-	</body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Survey</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>
