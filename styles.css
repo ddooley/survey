@@ -1,0 +1,215 @@
+
+/* ===== PAGE LAYOUT ===== */
+
+body,div,form {
+	font-family: Arial, Helvetica, sans-serif;
+	font-size:10pt;
+	line-height: normal;
+	margin:0px;
+	padding:0px;
+}
+
+#insideHome {
+	line-height: normal;
+	padding:10px;
+}
+
+.boxMessage {
+	background-color:orange;
+	margin:20px;
+	padding:10px;
+	border:2px solid blue;
+}
+
+#boxWarning {
+	background-color:red;
+	padding:10px;
+}
+
+#navigation {
+	position:absolute;
+	width:170px;
+	height:100%;
+	background: url(img/border/nav-bg.jpg) repeat-y;
+}
+#navigation .nav1 { padding:0; margin:0 5px 0 0; }
+#navigation .nav1 li { list-style:none; border-bottom:1px solid #b7c7f4; margin:0 4px 0 1px; }
+#navigation .nav1 li a { display:block; padding:2px 5px 2px 15px; font-weight:bold; font-size:12px; text-decoration:none; }
+#navigation .nav1 li a.active { background:url(img/border/nav1-on.gif) repeat-y; }
+#navigation .nav1 li a:hover { background:#f8e4cd url(img/border/nav1-on.gif) repeat-y; }
+
+#navigation .nav2 { border-top:1px dotted #b7c7f4; padding:0 0 0 30px; margin:0; }
+#navigation .nav2 li { border-top:1px dotted #b7c7f4; border-bottom:none; margin:0; }
+#navigation .nav2 li:first-child { border-top:none; }
+#navigation .nav2 li a { display:block; padding-left:5px; font-weight:normal; }
+#navigation .nav2 li a:hover, #navigation .nav2 li a.active { background:#f8e4cd; }
+
+#navigation .nav3 { border-top:1px dotted #b7c7f4; padding:0 0 0 10px; margin:0 0 0 10px; }
+#navigation .nav3 li { border-bottom:1px dotted #b7c7f4; margin:0; }
+#navigation .nav3 li:first-child { border-top:none; }
+#navigation .nav3 li a { font-size:11px; display:block; padding-left:5px; font-weight:normal; }
+#navigation .nav3 li a:hover, #navigation .nav3 li a.active { background:#f8e4cd; }
+
+#navigation .nav4 { border-top:1px dotted #b7c7f4; padding:0 0 0 10px; margin:0; }
+#navigation .nav4 li { border-top:1px dotted #b7c7f4; border-bottom:none; margin:0; }
+#navigation .nav4 li:first-child { border-top:none; }
+#navigation .nav4 li a { font-size:10px; display:block; padding-left:5px; font-weight:normal; }
+#navigation .nav4 li a:hover, #navigation .nav4 li a.active { background:#f8e4cd; }
+
+#commands { position:absolute; bottom:0px; left:0px; width:171px; padding:10px; }
+
+#content { position:absolute; top:0px; left:171px; width:600px; height:98%; border:1px solid blue; margin:0px; z-index:1; overflow-y:auto; }
+
+#formArea { position:absolute; left:171px; top:0; bottom:0; width:600px; display:flex; flex-direction:column; }
+#form_panel { flex:1 1 auto; min-height:0; position:relative; }
+
+#info_document { position:absolute; top:0; left:0; right:0; bottom:0; border:1px solid blue; margin:0; visibility:hidden; overflow-y:auto; }
+#survey_document { top:0; left:0; width:100%; height:100%; border:1px solid blue; margin:0; visibility:hidden; z-index:10; overflow-y:auto; }
+
+.status_document { flex:0 0 auto; height:20px; background-color:#efefef; border:1px solid blue; font-size:8pt; }
+.status_document div { padding:3px 3px 0px 3px; display:inline; }
+.help_document { flex:0 0 calc(20% - 20px); min-height:50px; border:1px solid blue; margin:0; overflow-y:auto; box-sizing:border-box; }
+
+.highlighted { background-color:red; }
+.selected { background-color:orange; }
+
+
+/* ===== SURVEY FORM STYLES (from bail_style.css) ===== */
+
+h1, h2, h3, h4, h5, h6 {
+	color: #007DAD;
+	font-weight: bold;
+	margin-top: 0;
+	font-family: "TW Cen MT", "Gill Sans MT", "Century Gothic", "Trebuchet MS", Arial, Sans-Serif;
+}
+h1 { font-size: 200%; }
+h2 { font-size: 150%; }
+h3 { font-size: 120%; }
+
+p { font-size:100%; }
+.footer { font-size:100%; }
+.header { border-top:solid 1px #007DAD; font-size:100%; }
+.emphasis { font-style:italic; }
+a { color:#007DAD; }
+p { display:inline; min-height:20px; }
+
+.wysiwyg  { height:50%;  overflow-y:scroll; padding:4px 10px 20px 10px; }
+.wysiwyg2 { height:100%; overflow-y:scroll; padding:4px 10px 20px 10px; }
+.section   { position:relative; }
+.summary   { display:none; border-left:1px solid blue; margin:5px; padding:2px; }
+.subsection { margin-left:20px; }
+.question  { display:none; margin-left:20px; padding-bottom:15px; }
+.answer    { padding:0 0 6px 30px; border-left:1px dotted silver; }
+
+.itemId,.itemIdOff,.value,.outcome,.id,.idImg { display:none; float:right; }
+.inputInset { float:left; margin-left:-25px; }
+
+.help_hide,.help_set { display:none; }
+.help_info,.help_,.help_document { cursor:pointer; float:right; margin-right:10px; width:16px; height:15px; }
+.help_,.help_info { background-image:url(img/icon_info.gif); }
+.help_document { background-image:url(img/icon_document.gif); }
+.indexId { float:left; }
+.help_alert,.help_advice,.help_validate,.help_show { display:none; }
+
+.disabled { color:silver; }
+.disabled input[type="checkbox"],
+.disabled input[type="radio"] { pointer-events:none; opacity:0.5; }
+.code   { display:none; }
+.hidden { display:none; }
+.visible { display:block; }
+
+table.color_blue  { background-color:#D2DFF6; }
+.color_blue th    { background-color:#8FB5FB; color:#0258F5; }
+.color_blue  tbody.rowcoloring_alternate tr.evenorodd_even  { background-color:#FFFFFF; }
+
+table.color_green { background-color:#F2F6E0; }
+.color_green th   { background-color:#EAF1BE; color:#619102; }
+.color_green tbody.rowcoloring_alternate tr.evenorodd_even  { background-color:#FFFFFF; }
+
+table.color_orange { background-color:#F8EAE1; }
+.color_orange th   { background-color:#F6B88E; color:#F86401; }
+.color_orange tbody.rowcoloring_alternate tr.evenorodd_even { background-color:#FFFFFF; }
+
+table.color_grey { background-color:#ECECEC; }
+.color_grey th   { background-color:#D9D9D9; color:#666666; }
+.color_grey tbody.rowcoloring_alternate tr.evenorodd_even   { background-color:#FFFFFF; }
+
+table.border_row    th, table.border_row    td { border-bottom:solid 1px #CCCCCC; }
+table.border_column th, table.border_column td { border-right:solid 1px #CCCCCC; }
+table.border_cell                              { border:solid #CCCCCC; border-width:1px 0px 0px 1px; }
+table.border_cell   th, table.border_cell   td { border:solid #CCCCCC; border-width:0px 1px 1px 0px; }
+
+td, th { min-width:6em; }
+
+
+/* ===== INFO DOCUMENT STYLES (from info_style.css) ===== */
+
+.id    { display:inline; color:green; font-size:9pt; margin-right:5px; }
+.idImg { cursor:pointer; }
+
+.itemId    { float:right; right:20px; font-size:9pt; color:green; }
+.itemIdOff { float:right; right:20px; font-size:9pt; color:gray; }
+
+.help         { border:1px solid blue; padding:2px; }
+.help_info,.help_ { border:1px solid blue; }
+.help_advice  { border:1px solid orange; }
+.help_alert   { border:1px solid red; }
+.help_document { border:1px solid blue; }
+.help_validate { border:1px solid yellow; }
+
+.iconClose {
+	position:absolute;
+	border:1px solid blue;
+	right:5px;
+	top:0px;
+	z-index:10;
+	background-color:white;
+	padding:3px;
+	cursor:pointer;
+}
+
+
+/* ===== SCOPING OVERRIDES ===== */
+/* These cancel cross-contamination between survey form, info document,
+   help panel, and main page caused by shared class names above. */
+
+body { background-color:white; padding:0; }
+
+#survey_document { padding:10px 30px 0 20px; }
+#survey_document p { margin-left:0; }
+#survey_document .id   { display:none; }
+#survey_document .help { border:none; padding:0; }
+
+/* Re-scope icon classes to survey form only; cancel their global leak */
+.help_info, .help_, .help_document {
+	cursor:inherit; float:none; margin-right:0; width:auto; height:auto; background-image:none; border:none;
+}
+#survey_document .help_info,
+#survey_document .help_,
+#survey_document .help_document {
+	cursor:pointer; float:right; margin-right:0; width:16px; height:15px;
+}
+#survey_document .help_info,
+#survey_document .help_ { background-image:url(img/icon_info.gif); background-repeat:no-repeat; }
+#survey_document .help_document { background-image:url(img/icon_document.gif); background-repeat:no-repeat; }
+
+#info_document { background-color:tan; }
+#content p { display:block; }
+
+/* Help panel: ID selector overrides .help_document icon class leak */
+#help_document {
+	font-family:arial; font-size:10pt;
+	border:1px solid blue; margin:0px;
+	overflow-y:auto; box-sizing:border-box;
+	cursor:default; float:none;
+}
+#help_document h1, #help_document h2, #help_document h3,
+#help_document h4, #help_document h5, #help_document h6 { color:#007DAD; font-weight:bold; margin-top:0; }
+#help_document h1 { font-size:200%; }
+#help_document h2 { font-size:150%; }
+#help_document h3 { font-size:120%; }
+#help_document a  { color:#007DAD; }
+#help_document .help   { margin-top:8px; padding:0px 8px 8px 8px; border:none; }
+#help_document .header { display:none; }
+#help_document .footer { font-size:90%; }
+#help_document .itemId { display:none; }
