@@ -405,7 +405,9 @@ class Converter:
         row = dict(form_id=FORM_ID, choice_id=cid, element_id=qid, order=order, description=text or ' ')
         if atype == 'button':
             row['choice_type'] = 'button'
-            row['value'] = (el.findtext('value') or 'Done').strip()
+            # The legacy "Done" buttons are labelled by what they mean (Damion, 2026-12-19).
+            label = (el.findtext('value') or '').strip()
+            row['value'] = 'Finished response' if label in ('', 'Done') else label
         elif atype == 'radio' and qtype == 'checkbox':
             row['choice_type'] = 'exclusive'
         elif atype == 'checkbox' and qtype != 'checkbox':

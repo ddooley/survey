@@ -48,3 +48,27 @@ describe('start over', () => {
     expect(within(container.querySelector('[data-element="IDAQ14HD_2"]')).getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked')).toBe('false');
   });
 });
+
+describe('Finished response button', () => {
+  it('shows its advice, then moves to the next question two seconds later', async () => {
+    const { vi } = await import('vitest');
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<App />);
+      fireEvent.click(within(container.querySelector('.sidenav')).getByRole('button', { name: /Preliminary Logic/ }));
+      fireEvent.click(within(container.querySelector('[data-element="IDAQ14HD_2"]')).getByRole('radio', { name: 'Yes' }));
+      const q = container.querySelector('[data-element="IDA25KOD"]');
+      fireEvent.click(within(q).getByRole('checkbox', { name: /not in a safe environment/ }));
+      scroll.mockClear();
+      fireEvent.click(within(q).getByRole('button', { name: 'Finished response' }));
+      expect(screen.getByText(/Advice/)).toBeTruthy();
+      expect(scroll).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(2000);
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

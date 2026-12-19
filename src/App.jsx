@@ -9,6 +9,9 @@ import { Icon } from './icons.jsx';
 import defaultForm from '../forms/bail_options.json';
 
 const SHORT_CHOICE = 32;
+// After a button press that brings up a message, wait this long before
+// moving to the next question, so the message is seen first.
+const BUTTON_MOVE_DELAY_MS = 2000;
 const MESSAGE_LABEL = { advice: 'Advice', alert: 'Alert', info: 'Information', document: 'Document' };
 
 export default function App({ initialData = defaultForm }) {
@@ -89,32 +92,49 @@ function FormApp({ model, forms, formId, onFormId, onOpenForm, loadError }) {
     setResponses(next);
   }, [model, state, showMessages]);
 
-  const onChoice = (choiceId) => {
-    const choice = model.row(choiceId);
-    if (choice.choice_type === 'button') {
-      const after = evaluate(model, responses, choiceId);
-      showMessages(messagesFor(model, state, after, choiceId));
-      return;
-    }
-    const q = model.row(model.questionOf(choiceId));
-    if (autoAdvance && q?.element_type === 'single' && !responses.selected[choiceId]) scrollFrom.current = q.element_id;
-    change(toggleChoice(model, responses, choiceId), choiceId);
-  };
+  const moveTimer = useRef(null);
+  useEffect(() => () => clearTimeout(moveTimer.current), []);
 
-  // Move to the next question after a pick-one answer, like the original site did.
-  useEffect(() => {
-    const from = scrollFrom.current;
-    scrollFrom.current = null;
-    if (!from || !mainRef.current) return;
+  // Scroll to the question after `fromId` and flash it, like the original site did.
+  const moveToNextQuestion = useCallback((fromId) => {
+    if (!mainRef.current) return;
     const all = [...mainRef.current.querySelectorAll('.element.question')].filter((el) => !el.classList.contains('is-disabled'));
-    const i = all.findIndex((el) => el.dataset.element === from);
+    const i = all.findIndex((el) => el.dataset.element === fromId);
     const next = all[i + 1];
     if (next) {
       next.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       next.classList.add('flash');
       setTimeout(() => next.classList.remove('flash'), 900);
     }
-  }, [responses]);
+  }, []);
+
+  const onChoice = (choiceId) => {
+    clearTimeout(moveTimer.current);
+    const choice = model.row(choiceId);
+    const qid = model.questionOf(choiceId);
+    if (choice.choice_type === 'button') {
+      // A button ("Finished response") says the respondent has finished a
+      // question: its rules give their messages, then the page moves on.
+      const after = evaluate(model, responses, choiceId);
+      const fired = messagesFor(model, state, after, choiceId);
+      showMessages(fired);
+      if (autoAdvance) {
+        if (fired.length) moveTimer.current = setTimeout(() => moveToNextQuestion(qid), BUTTON_MOVE_DELAY_MS);
+        else moveToNextQuestion(qid);
+      }
+      return;
+    }
+    const q = model.row(qid);
+    if (autoAdvance && q?.element_type === 'single' && !responses.selected[choiceId]) scrollFrom.current = q.element_id;
+    change(toggleChoice(model, responses, choiceId), choiceId);
+  };
+
+  // Move on after a pick-one answer, once the page shows any follow-up questions.
+  useEffect(() => {
+    const from = scrollFrom.current;
+    scrollFrom.current = null;
+    if (from) moveToNextQuestion(from);
+  }, [responses, moveToNextQuestion]);
 
   const openHelp = (messageId) => {
     const m = model.row(messageId);
@@ -389,7 +409,7 @@ function ElementView({ e, ctx, number }) {
         <div className="question-buttons">
           {buttons.map((b) => (
             <div key={b.choice_id} className="button-row">
-              <button className="btn tonal" disabled={!enabled || !state.enabled(b.choice_id)} onClick={() => ctx.onChoice(b.choice_id)}>{b.value || 'Continue'}</button>
+              <button className="btn tonal" disabled={!enabled || !state.enabled(b.choice_id)} onClick={() => ctx.onChoice(b.choice_id)}>{b.value || 'Finished response'}</button>
               {plain(b.description) && <Html className="button-text" text={b.description} />}
             </div>
           ))}
